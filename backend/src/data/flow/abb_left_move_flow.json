@@ -1,0 +1,71 @@
+{
+  "id": "abb_left_move_flow",
+  "name": "ABB Left Arm Pose Catalog Demo",
+  "initial_state": "run_left_arm_move",
+  "loop": false,
+  "variables": {},
+  "states": [
+    {
+      "name": "run_left_arm_move",
+      "steps": [
+        {
+          "id": "step_jSafeLeft",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-10.0, -100.0, 30.0, 0.0, 75.0, 0.0],
+            "external_axes": [40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_L",
+            "speed": "v400",
+            "zone": "fine",
+            "tool": "tool0",
+            "wobj": "wobj0",
+            "stop_before": true,
+            "unload_after": false
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeRookStartingPositionLeft",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-12.0, -92.0, 48.0, 55.0, 65.0, 15.0],
+            "external_axes": [55.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_L",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeEdgeLeft",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-10.0, -100.0, 30.0, 0.0, 35.0, 0.0],
+            "external_axes": [40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_L",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeHandBackL",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [10.0, -100.0, 20.0, 0.0, 80.0, 0.0],
+            "external_axes": [65.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_L",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        }
+      ]
+    }
+  ],
+  "transitions": []
+}

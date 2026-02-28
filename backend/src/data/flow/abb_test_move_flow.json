@@ -1,0 +1,88 @@
+{
+  "id": "abb_test_move_flow",
+  "name": "ABB Joint Catalog Both Arms",
+  "initial_state": "run_test_move",
+  "variables": {},
+  "states": [
+    {
+      "name": "run_test_move",
+      "steps": [
+        {
+          "id": "step_jSafeRight",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [10.0, -100.0, 30.0, 0.0, 75.0, 0.0],
+            "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine",
+            "tool": "tool0",
+            "wobj": "wobj0",
+            "stop_before": true,
+            "unload_after": false
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeRookStartingPositionRight",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-12.0, -92.0, 48.0, 55.0, 65.0, 15.0],
+            "external_axes": [-55.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeLeft",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-10.0, -100.0, 30.0, 0.0, 35.0, 0.0],
+            "external_axes": [40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_L",
+            "speed": "v400",
+            "zone": "fine",
+            "tool": "tool0",
+            "wobj": "wobj0",
+            "stop_before": true,
+            "unload_after": false
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeHandBackL",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [10.0, -100.0, 20.0, 0.0, 80.0, 0.0],
+            "external_axes": [65.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_L",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_intermediate_pick_l",
+          "skill": "move_linear",
+          "executor": "robot",
+          "params": {
+            "position_mm": [350, 0, 300],
+            "orientation_quat": [1, 0, 0, 0],
+            "confdata": [0, 0, 0, 0],
+            "task_name": "T_ROB_L",
+            "speed": "v200",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        }
+      ]
+    }
+  ],
+  "transitions": []
+}
