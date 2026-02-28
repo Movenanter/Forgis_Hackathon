@@ -10,6 +10,7 @@ import {
   type FlowTemplateId,
 } from "@/api/flowApi";
 import { layoutFlow } from "@/services/flowLayoutService";
+import { canonicalizeSkillName } from "@/services/skillSchemaService";
 import type {
   ChatMessage,
   Flow,
@@ -31,6 +32,19 @@ type TemporaryFlowEntry = {
   flow: Flow;
   baseFlowId: string;
 };
+
+function normalizeFlowSkills(flow: Flow): Flow {
+  return {
+    ...flow,
+    nodes: flow.nodes.map((node) => ({
+      ...node,
+      steps: node.steps?.map((step) => ({
+        ...step,
+        skill: canonicalizeSkillName(step.skill),
+      })),
+    })),
+  };
+}
 
 function sanitizeParamValue(value: unknown): unknown {
   if (typeof value === "number") {
@@ -336,7 +350,7 @@ function toBackendFlowSchema(flow: Flow, overrideId?: string, overrideName?: str
     name: n.id,
     steps: (n.steps ?? []).map((s) => ({
       id: s.id,
-      skill: s.skill,
+      skill: canonicalizeSkillName(s.skill),
       executor: (s.executor as "robot" | "camera" | "io_robot" | "io_machine") ?? "robot",
       params: sanitizeParams(s.params ?? {}),
     })),
@@ -403,7 +417,7 @@ export function useFlowGeneration() {
     (updater: (current: Flow) => Flow) => {
       setFlow((prev) => {
         if (!prev) return prev;
-        const next = normalizeBoundarySelection(updater(prev));
+        const next = normalizeBoundarySelection(normalizeFlowSkills(updater(prev)));
         syncTemporarySnapshot(next);
         return next;
       });
@@ -418,7 +432,7 @@ export function useFlowGeneration() {
         if (source === "template") {
           const templateId = flowId as FlowTemplateId;
           const generated = await generateFlow("load default flow", templateId);
-          setFlow(normalizeBoundarySelection(layoutFlow(generated)));
+          setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(generated))));
           setSelectedFlowSource("template");
           setSelectedFlowId(templateId);
           setSelectedTemplateId(templateId);
@@ -427,7 +441,7 @@ export function useFlowGeneration() {
 
         if (source === "saved") {
           const saved = await getFlow(flowId);
-          setFlow(normalizeBoundarySelection(layoutFlow(saved)));
+          setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(saved))));
           setSelectedFlowSource("saved");
           setSelectedFlowId(flowId);
           return;
@@ -462,7 +476,9 @@ export function useFlowGeneration() {
           edges: flow.edges.map((e) => ({ ...e, data: e.data ? { ...e.data } : undefined })),
         }
       : createEmptyTemporaryFlow(tempId);
-    const normalizedTempFlow = flow ? normalizeBoundarySelection(tempFlow) : tempFlow;
+    const normalizedTempFlow = flow
+      ? normalizeBoundarySelection(normalizeFlowSkills(tempFlow))
+      : normalizeFlowSkills(tempFlow);
 
     setTemporaryFlows((prev) => ({
       ...prev,
@@ -496,7 +512,7 @@ export function useFlowGeneration() {
       await saveFlow(payload);
 
       const savedGraph = await getFlow(newId);
-      setFlow(normalizeBoundarySelection(layoutFlow(savedGraph)));
+      setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(savedGraph))));
       setSelectedFlowSource("saved");
       setSelectedFlowId(newId);
       await refreshSavedFlows();
@@ -532,7 +548,7 @@ export function useFlowGeneration() {
       try {
         const inferredTemplateId = inferTemplateFromPrompt(content, selectedTemplateId);
         const result = await generateFlow(content, inferredTemplateId);
-        const laidOut = normalizeBoundarySelection(layoutFlow(result));
+        const laidOut = normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(result)));
         setFlow(laidOut);
 
         if (selectedRef.current.source === "temporary") {

@@ -16,7 +16,7 @@ import {
 import { useFlowGeneration } from "@/hooks/useFlowGeneration";
 import { useFlowExecution } from "@/hooks/useFlowExecution";
 import { useSkills } from "@/hooks/useSkills";
-import { collectDefaultParams } from "@/services/skillSchemaService";
+import { canonicalizeSkillName, collectDefaultParams } from "@/services/skillSchemaService";
 import type { SelectedStep } from "@/types";
 
 export function RobotControlPage() {
@@ -57,8 +57,10 @@ export function RobotControlPage() {
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);
   const [nodeCreatorOpen, setNodeCreatorOpen] = useState(false);
+  const knownSkillNames = skills.map((entry) => entry.name);
   const selectedSkillInfo = selectedStep
-    ? skillsByName[selectedStep.step.skill] ??
+    ? skillsByName[canonicalizeSkillName(selectedStep.step.skill, knownSkillNames)] ??
+      skillsByName[selectedStep.step.skill] ??
       skills.find((entry) => entry.name.trim().toLowerCase() === selectedStep.step.skill.trim().toLowerCase())
     : undefined;
   const startNodes = flow?.nodes.filter((node) => node.type === "start").map((node) => ({ id: node.id, label: node.label })) ?? [];

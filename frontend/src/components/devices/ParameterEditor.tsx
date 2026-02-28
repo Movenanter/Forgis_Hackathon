@@ -9,7 +9,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
-import { collectDefaultParams, getDefaultValue, resolveSchemaType } from "@/services/skillSchemaService";
+import {
+  canonicalizeSkillName,
+  collectDefaultParams,
+  getDefaultValue,
+  resolveSchemaType,
+} from "@/services/skillSchemaService";
 import { fetchSkillByName } from "@/api/flowApi";
 import type { JsonSchema, SelectedStep, SkillInfo, StepIdentityChangeHandler } from "@/types";
 
@@ -40,26 +45,19 @@ function renderFieldLabel(key: string, schema?: JsonSchema): string {
   return schema?.title || key;
 }
 
-function normalizeSkillName(name: string): string {
-  return name.trim().toLowerCase();
-}
-
 function inferSkillLookupCandidates(
   stepSkill: string,
   stepId: string,
   knownSkills: string[],
 ): string[] {
   const ordered = new Set<string>();
+  const canonicalStepSkill = canonicalizeSkillName(stepSkill, knownSkills);
   if (stepSkill) ordered.add(stepSkill);
+  if (canonicalStepSkill) ordered.add(canonicalStepSkill);
 
-  const normalizedKnown = knownSkills.map((name) => normalizeSkillName(name));
-  const normalizedStepSkill = normalizeSkillName(stepSkill);
-  const knownIdx = normalizedKnown.indexOf(normalizedStepSkill);
-  if (knownIdx >= 0) ordered.add(knownSkills[knownIdx]);
-
-  const normalizedStepId = normalizeSkillName(stepId);
+  const normalizedStepId = stepId.trim().toLowerCase().replace(/[\s-]+/g, "_");
   for (const known of knownSkills) {
-    const normalizedKnownName = normalizeSkillName(known);
+    const normalizedKnownName = known.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if (normalizedStepId.includes(normalizedKnownName)) {
       ordered.add(known);
     }
@@ -80,32 +78,31 @@ export function ParameterEditor({
 }: ParameterEditorProps) {
   const [fallbackSkillInfo, setFallbackSkillInfo] = useState<SkillInfo | undefined>(undefined);
   const [fallbackLookupTried, setFallbackLookupTried] = useState(false);
+  const knownSkillNames = useMemo(() => (skills ?? []).map((entry) => entry.name), [skills]);
+  const canonicalStepSkill = useMemo(
+    () => canonicalizeSkillName(selectedStep.step.skill, knownSkillNames),
+    [knownSkillNames, selectedStep.step.skill],
+  );
   const skillsByName = useMemo(
     () => Object.fromEntries((skills ?? []).map((entry) => [entry.name, entry])),
     [skills],
   );
-  const skillsByNormalizedName = useMemo(
-    () =>
-      Object.fromEntries((skills ?? []).map((entry) => [normalizeSkillName(entry.name), entry])),
-    [skills],
-  );
   const currentSkillInfo =
+    skillsByName[canonicalStepSkill] ??
     skillsByName[selectedStep.step.skill] ??
-    skillsByNormalizedName[normalizeSkillName(selectedStep.step.skill)] ??
     fallbackSkillInfo ??
     skillInfo;
-  const knownSkillNames = useMemo(() => (skills ?? []).map((entry) => entry.name), [skills]);
   const fallbackCandidates = useMemo(
-    () => inferSkillLookupCandidates(selectedStep.step.skill, selectedStep.step.id, knownSkillNames),
-    [knownSkillNames, selectedStep.step.id, selectedStep.step.skill],
+    () => inferSkillLookupCandidates(canonicalStepSkill, selectedStep.step.id, knownSkillNames),
+    [canonicalStepSkill, knownSkillNames, selectedStep.step.id],
   );
   const metadataSource = useMemo(() => {
     if (skillsByName[selectedStep.step.skill]) return "exact";
-    if (skillsByNormalizedName[normalizeSkillName(selectedStep.step.skill)]) return "normalized";
+    if (skillsByName[canonicalStepSkill]) return "canonical";
     if (fallbackSkillInfo) return "fetch";
     if (skillInfo) return "prop";
     return "none";
-  }, [fallbackSkillInfo, selectedStep.step.skill, skillInfo, skillsByName, skillsByNormalizedName]);
+  }, [canonicalStepSkill, fallbackSkillInfo, selectedStep.step.skill, skillInfo, skillsByName]);
   const schema = currentSkillInfo?.params_schema;
   const properties = schema?.properties ?? {};
   const requiredSet = useMemo(() => new Set(schema?.required ?? []), [schema]);
@@ -132,16 +129,34 @@ export function ParameterEditor({
   useEffect(() => {
     setFallbackSkillInfo(undefined);
     setFallbackLookupTried(false);
-  }, [selectedStep.step.skill]);
+  }, [canonicalStepSkill, selectedStep.step.skill]);
 
   useEffect(() => {
-    if (currentSkillInfo || !selectedStep.step.skill) return;
-    let cancelled = false;
-    const knownSkills = (skills ?? []).map((entry) => entry.name);
-    const candidates = inferSkillLookupCandidates(
-      selectedStep.step.skill,
+    if (!canonicalStepSkill || canonicalStepSkill === selectedStep.step.skill) return;
+    onStepIdentityChange?.(
+      selectedStep.nodeId,
       selectedStep.step.id,
-      knownSkills,
+      canonicalStepSkill,
+      selectedStep.step.executor,
+      selectedStep.step.params ?? {},
+    );
+  }, [
+    canonicalStepSkill,
+    onStepIdentityChange,
+    selectedStep.nodeId,
+    selectedStep.step.executor,
+    selectedStep.step.id,
+    selectedStep.step.params,
+    selectedStep.step.skill,
+  ]);
+
+  useEffect(() => {
+    if (currentSkillInfo || !canonicalStepSkill) return;
+    let cancelled = false;
+    const candidates = inferSkillLookupCandidates(
+      canonicalStepSkill,
+      selectedStep.step.id,
+      knownSkillNames,
     );
 
     const run = async () => {
@@ -163,7 +178,7 @@ export function ParameterEditor({
     return () => {
       cancelled = true;
     };
-  }, [currentSkillInfo, selectedStep.step.id, selectedStep.step.skill, skills]);
+  }, [canonicalStepSkill, currentSkillInfo, knownSkillNames, selectedStep.step.id]);
 
   useEffect(() => {
     const debugEnabled =
@@ -172,6 +187,7 @@ export function ParameterEditor({
     console.log("[params-debug]", {
       stepId: selectedStep.step.id,
       stepSkill: selectedStep.step.skill,
+      canonicalStepSkill,
       metadataSource,
       schemaProperties: Object.keys(properties).length,
       fallbackCandidates,
@@ -183,6 +199,7 @@ export function ParameterEditor({
     fallbackLookupTried,
     metadataSource,
     properties,
+    canonicalStepSkill,
     selectedStep.step.id,
     selectedStep.step.skill,
     skillsError,
@@ -227,8 +244,8 @@ export function ParameterEditor({
   };
 
   const mergeParamsForSkill = (nextSkill: string): Record<string, unknown> => {
-    const nextSkillInfo =
-      skillsByName[nextSkill] ?? skillsByNormalizedName[normalizeSkillName(nextSkill)];
+    const canonicalNextSkill = canonicalizeSkillName(nextSkill, knownSkillNames);
+    const nextSkillInfo = skillsByName[canonicalNextSkill] ?? skillsByName[nextSkill];
     const nextDefaults = collectDefaultParams(nextSkillInfo?.params_schema);
     const currentParams = selectedStep.step.params ?? {};
     const nextProperties = nextSkillInfo?.params_schema?.properties;
@@ -475,16 +492,17 @@ export function ParameterEditor({
               Skill
             </label>
             <Select
-              value={selectedStep.step.skill}
+              value={canonicalStepSkill}
               onValueChange={(nextSkill) => {
-                if (nextSkill === selectedStep.step.skill) return;
-                const nextSkillInfo = skillsByName[nextSkill];
+                const canonicalNextSkill = canonicalizeSkillName(nextSkill, knownSkillNames);
+                if (canonicalNextSkill === canonicalStepSkill) return;
+                const nextSkillInfo = skillsByName[canonicalNextSkill] ?? skillsByName[nextSkill];
                 const nextExecutor = nextSkillInfo?.executor_type ?? selectedStep.step.executor;
                 const mergedParams = mergeParamsForSkill(nextSkill);
                 onStepIdentityChange?.(
                   selectedStep.nodeId,
                   selectedStep.step.id,
-                  nextSkill,
+                  canonicalNextSkill,
                   nextExecutor,
                   mergedParams,
                 );

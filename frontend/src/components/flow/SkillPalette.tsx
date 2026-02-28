@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Cpu, GripVertical } from "lucide-react";
 import { EXECUTOR_ICONS } from "@/constants/executorConfig";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useSkills } from "@/hooks/useSkills";
+import { canonicalizeSkillName, prettifySkillName } from "@/services/skillSchemaService";
 import type { SkillInfo } from "@/types";
 
 interface SkillPaletteProps {
@@ -36,6 +37,7 @@ export function SkillPalette({ className }: SkillPaletteProps) {
     (acc[key] ??= []).push(s);
     return acc;
   }, {});
+  const knownSkillNames = skills.map((skill) => skill.name);
 
   return (
     <div className={className}>
@@ -117,10 +119,11 @@ export function SkillPalette({ className }: SkillPaletteProps) {
                         key={skill.name}
                         draggable
                         onDragStart={(e) => {
+                          const canonicalSkill = canonicalizeSkillName(skill.name, knownSkillNames);
                           e.dataTransfer.setData(
                             "application/forgis-skill",
                             JSON.stringify({
-                              skill: skill.name,
+                              skill: canonicalSkill,
                               executor_type: skill.executor_type,
                               description: skill.description,
                             }),
@@ -132,7 +135,7 @@ export function SkillPalette({ className }: SkillPaletteProps) {
                       >
                         <GripVertical size={10} className="text-muted-foreground/50 shrink-0" />
                         <span className="forgis-text-label font-forgis-digit text-[var(--gunmetal)] dark:text-foreground whitespace-nowrap">
-                          {skill.name.replace(/_/g, " ")}
+                          {prettifySkillName(skill.name)}
                         </span>
                       </div>
                     ))}
