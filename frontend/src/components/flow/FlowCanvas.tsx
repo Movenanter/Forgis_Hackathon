@@ -58,6 +58,7 @@ interface FlowCanvasProps {
   onMoveStep?: (sourceNodeId: string, targetNodeId: string, stepId: string, targetIndex?: number) => void;
   onConnectNodes?: (source: string, target: string) => void;
   onRemoveEdge?: (edgeId: string) => void;
+  onNodePositionChange?: (nodeId: string, position: { x: number; y: number }) => void;
 }
 
 export function FlowCanvas({
@@ -80,6 +81,7 @@ export function FlowCanvas({
   onMoveStep,
   onConnectNodes,
   onRemoveEdge,
+  onNodePositionChange,
 }: FlowCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ExecNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -271,6 +273,9 @@ export function FlowCanvas({
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={handleEdgesChange}
+          onNodeDragStop={(_, node) => {
+            onNodePositionChange?.(node.id, node.position);
+          }}
           onConnect={handleConnect}
           onNodeContextMenu={onNodeContextMenu}
           onPaneClick={() => setContextMenu(null)}

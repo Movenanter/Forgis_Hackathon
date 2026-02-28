@@ -29,6 +29,7 @@ export interface Flow {
   id: string;
   name: string;
   loop?: boolean;
+  manualLayout?: boolean;
   nodes: FlowNode[];
   edges: FlowEdge[];
   activeStartNodeId?: string;
@@ -36,6 +37,8 @@ export interface Flow {
 }
 
 export type FlowSource = "template" | "temporary" | "saved";
+export type FlowSelectionSource = FlowSource | null;
+export type FlowSelectionId = string | null;
 
 export interface FlowListItem {
   id: string;

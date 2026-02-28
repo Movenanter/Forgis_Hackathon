@@ -14,9 +14,11 @@ interface DevicesSidebarProps {
   selectedStep?: SelectedStep | null;
   selectedSkillInfo?: SkillInfo;
   skills?: SkillInfo[];
+  skillsError?: string | null;
   onDeselectStep?: () => void;
   onParamsChange?: (nodeId: string, stepId: string, params: Record<string, unknown>) => void;
   onStepIdentityChange?: StepIdentityChangeHandler;
+  onRetrySkills?: () => void;
   nodeCreatorOpen?: boolean;
   onCloseNodeCreator?: () => void;
   onAddNode?: (creator: NodeCreatorState) => void;
@@ -26,9 +28,11 @@ export function DevicesSidebar({
   selectedStep,
   selectedSkillInfo,
   skills,
+  skillsError,
   onDeselectStep,
   onParamsChange,
   onStepIdentityChange,
+  onRetrySkills,
   nodeCreatorOpen,
   onCloseNodeCreator,
   onAddNode,
@@ -96,9 +100,11 @@ export function DevicesSidebar({
               selectedStep={selectedStep}
               skillInfo={selectedSkillInfo}
               skills={skills}
+              skillsError={skillsError}
               onDeselectStep={onDeselectStep}
               onParamsChange={onParamsChange}
               onStepIdentityChange={onStepIdentityChange}
+              onRetrySkills={onRetrySkills}
             />
           )}
         </div>

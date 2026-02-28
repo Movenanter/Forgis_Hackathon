@@ -18,8 +18,17 @@ export async function generateFlow(prompt: string, flowId?: FlowTemplateId): Pro
   return postJson<Flow>("/flows/generate", { prompt, flow_id: flowId });
 }
 
-export async function startFlow(flow: Flow, flowIdOverride?: string): Promise<void> {
-  await postJson(`/flows/${flowIdOverride ?? flow.id}/start`, { flow });
+export interface StartFlowOptions {
+  expectedFirstSkills?: string[];
+  debugGripperOnly?: boolean;
+}
+
+export async function startFlow(flow: Flow, flowIdOverride?: string, options?: StartFlowOptions): Promise<void> {
+  await postJson(`/flows/${flowIdOverride ?? flow.id}/start`, {
+    flow,
+    expected_first_skills: options?.expectedFirstSkills,
+    debug_gripper_only: options?.debugGripperOnly ?? false,
+  });
 }
 
 export async function pauseFlow(): Promise<void> {
@@ -41,6 +50,10 @@ export async function finishFlow(): Promise<void> {
 export async function fetchSkills(): Promise<SkillInfo[]> {
   const res = await getJson<{ skills: SkillInfo[] }>("/skills");
   return res.skills;
+}
+
+export async function fetchSkillByName(skillName: string): Promise<SkillInfo> {
+  return getJson<SkillInfo>(`/skills/${encodeURIComponent(skillName)}`);
 }
 
 export interface BackendFlowStep {

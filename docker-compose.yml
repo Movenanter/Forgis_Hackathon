@@ -18,6 +18,14 @@ services:
       - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
       - AZURE_OPENAI_API_VERSION=${AZURE_OPENAI_API_VERSION:-2024-02-15-preview}
       - AZURE_OPENAI_DEPLOYMENT=${AZURE_OPENAI_DEPLOYMENT:-gpt-4o}
+      - ROBOT_IP=${ROBOT_IP:-127.0.0.1}
+      - ROBOT_PORT=${ROBOT_PORT:-80}
+      - ROBOT_USER=${ROBOT_USER:-Default User}
+      - ROBOT_PASSWORD=${ROBOT_PASSWORD:-}
+      - ROBOT_MECH_UNIT=${ROBOT_MECH_UNIT:-ROB_1}
+      - ABB_DI_SIGNAL_PREFIX=${ABB_DI_SIGNAL_PREFIX:-di_}
+      - ABB_DO_SIGNAL_PREFIX=${ABB_DO_SIGNAL_PREFIX:-do_}
+      - ABB_STATE_CACHE_TTL_SEC=${ABB_STATE_CACHE_TTL_SEC:-0.5}
     env_file: .env
     volumes:
       - ./backend/src:/app/src
@@ -40,6 +48,31 @@ services:
       - forgis-net
     restart: unless-stopped
 
+  # ── Frontend Dev (optional, hot reload) ─────────────────────
+  # Run with: docker compose --profile dev up frontend-dev
+  frontend-dev:
+    image: node:20-alpine
+    container_name: forgis-frontend-dev
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    profiles:
+      - dev
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    networks:
+      - forgis-net
+    restart: unless-stopped
+
 networks:
   forgis-net:
     driver: bridge
+
+volumes:
+  frontend_node_modules:
