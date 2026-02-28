@@ -470,9 +470,9 @@ export function ParameterEditor({
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 border-t border-border -mx-3 mt-3">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5">
+      <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5 border-b border-border">
         <h2 className="forgis-text-label font-normal uppercase tracking-wider text-[var(--gunmetal-50)] font-forgis-digit">
           Parameters
         </h2>
@@ -485,7 +485,7 @@ export function ParameterEditor({
       </div>
 
       {/* Skill info */}
-      <div className="px-3 pb-2 space-y-0.5">
+      <div className="px-3 py-2 space-y-0.5 border-b border-border/60">
         <div className="grid grid-cols-1 gap-2">
           <div>
             <label className="forgis-text-detail font-normal text-[var(--gunmetal-50)] font-forgis-digit mb-1 block">
@@ -552,7 +552,7 @@ export function ParameterEditor({
       </div>
 
       {/* Param fields */}
-      <div className="flex-1 overflow-y-auto px-3 pb-3">
+      <div className="flex-1 overflow-y-auto px-3 pb-8">
         <div className="mb-2 rounded border border-border/60 bg-muted/20 p-2">
           <div className="forgis-text-caption text-muted-foreground font-forgis-body">
             skill: <span className="text-[var(--gunmetal-50)]">{selectedStep.step.skill}</span> | step:{" "}

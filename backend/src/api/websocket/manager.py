@@ -22,10 +22,12 @@ class WebSocketManager:
     def __init__(self):
         self._connections: set[WebSocket] = set()
         self._lock = asyncio.Lock()
+        self._event_loop: asyncio.AbstractEventLoop | None = None
 
     async def connect(self, websocket: WebSocket) -> None:
         """Accept and register a new WebSocket connection."""
         await websocket.accept()
+        self._event_loop = asyncio.get_running_loop()
         async with self._lock:
             self._connections.add(websocket)
         logger.info(f"WebSocket connected. Total: {len(self._connections)}")
@@ -100,11 +102,26 @@ class WebSocketManager:
 
         def callback(event_type: str, data: dict) -> None:
             # Schedule the broadcast in the event loop
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(self.broadcast(event_type, data))
-            except RuntimeError:
-                # No running loop - log and skip
-                logger.debug(f"No event loop for broadcast: {event_type}")
+            self._schedule_broadcast(event_type, data)
 
         return callback
+
+    def emit_abb_controller_log(self, data: dict[str, Any]) -> None:
+        """Thread-safe helper for ABB controller debug events."""
+        self._schedule_broadcast(EventType.ABB_CONTROLLER_LOG.value, data)
+
+    def _schedule_broadcast(self, event_type: str, data: dict[str, Any]) -> None:
+        """Schedule broadcast from either the active loop or another thread."""
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(self.broadcast(event_type, data))
+            return
+        except RuntimeError:
+            pass
+        if self._event_loop and self._event_loop.is_running():
+            asyncio.run_coroutine_threadsafe(
+                self.broadcast(event_type, data),
+                self._event_loop,
+            )
+            return
+        logger.debug(f"No event loop for broadcast: {event_type}")

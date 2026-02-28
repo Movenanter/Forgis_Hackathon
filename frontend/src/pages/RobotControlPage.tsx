@@ -4,7 +4,7 @@ import { CoderSidebar } from "@/components/chat/CoderSidebar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
 import { FlowPicker } from "@/components/flow/FlowPicker";
 import { SkillPalette } from "@/components/flow/SkillPalette";
-import { DevicesSidebar } from "@/components/devices/DevicesSidebar";
+import { ParameterEditor } from "@/components/devices/ParameterEditor";
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -28,7 +28,6 @@ export function RobotControlPage() {
     updateStepParams,
     updateStepIdentity,
     updateNodePosition,
-    addNode,
     addSkillNode,
     addSkillToNode,
     addBoundaryNode,
@@ -56,7 +55,6 @@ export function RobotControlPage() {
   const { skills, skillsByName, skillsError, refreshSkills } = useSkills();
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);
-  const [nodeCreatorOpen, setNodeCreatorOpen] = useState(false);
   const knownSkillNames = skills.map((entry) => entry.name);
   const selectedSkillInfo = selectedStep
     ? skillsByName[canonicalizeSkillName(selectedStep.step.skill, knownSkillNames)] ??
@@ -104,46 +102,47 @@ export function RobotControlPage() {
         </Breadcrumb>
       </div>
       <div className="flex flex-1 overflow-hidden">
-        <DevicesSidebar
-          selectedStep={selectedStep}
-          selectedSkillInfo={selectedSkillInfo}
-          skills={skills}
-          skillsError={skillsError}
-          onRetrySkills={() => {
-            void refreshSkills();
-          }}
-          onDeselectStep={() => setSelectedStep(null)}
-          onParamsChange={(nodeId, stepId, params) => {
-            updateStepParams(nodeId, stepId, params);
-            setSelectedStep((prev) =>
-              prev
-                ? { ...prev, step: { ...prev.step, params } }
-                : prev
-            );
-          }}
-          onStepIdentityChange={(nodeId, stepId, skill, executor, params) => {
-            updateStepIdentity(nodeId, stepId, skill, executor);
-            if (params) {
-              updateStepParams(nodeId, stepId, params);
-            }
-            setSelectedStep((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    step: {
-                      ...prev.step,
-                      skill,
-                      executor,
-                      params: params ?? prev.step.params,
-                    },
-                  }
-                : prev,
-            );
-          }}
-          nodeCreatorOpen={nodeCreatorOpen}
-          onCloseNodeCreator={() => setNodeCreatorOpen(false)}
-          onAddNode={addNode}
-        />
+        {selectedStep && (
+          <div className="w-[360px] shrink-0 border-r border-border bg-card min-h-0 overflow-hidden flex flex-col">
+            <ParameterEditor
+              selectedStep={selectedStep}
+              skillInfo={selectedSkillInfo}
+              skills={skills}
+              skillsError={skillsError}
+              onRetrySkills={() => {
+                void refreshSkills();
+              }}
+              onDeselectStep={() => setSelectedStep(null)}
+              onParamsChange={(nodeId, stepId, params) => {
+                updateStepParams(nodeId, stepId, params);
+                setSelectedStep((prev) =>
+                  prev
+                    ? { ...prev, step: { ...prev.step, params } }
+                    : prev
+                );
+              }}
+              onStepIdentityChange={(nodeId, stepId, skill, executor, params) => {
+                updateStepIdentity(nodeId, stepId, skill, executor);
+                if (params) {
+                  updateStepParams(nodeId, stepId, params);
+                }
+                setSelectedStep((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        step: {
+                          ...prev.step,
+                          skill,
+                          executor,
+                          params: params ?? prev.step.params,
+                        },
+                      }
+                    : prev,
+                );
+              }}
+            />
+          </div>
+        )}
 
         {/* Main content area - Flow canvas + skill palette stacked */}
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-[var(--panel)]">
@@ -205,7 +204,6 @@ export function RobotControlPage() {
               finishing={finishing}
               onReset={resetFlow}
               onSelectStep={(nodeId, step) => {
-                setNodeCreatorOpen(false);
                 setSelectedStep({ nodeId, step });
               }}
               onDeleteNode={deleteNode}
@@ -217,7 +215,6 @@ export function RobotControlPage() {
               onNodePositionChange={updateNodePosition}
               onAddNode={() => {
                 setSelectedStep(null);
-                setNodeCreatorOpen(true);
               }}
               onDropSkill={(skill, executor, targetNodeId) => {
                 const defaults = collectDefaultParams(skillsByName[skill]?.params_schema);
