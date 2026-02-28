@@ -1,5 +1,5 @@
 import { Save, Trash2 } from "lucide-react";
-import type { FlowListItem, FlowSource } from "@/types";
+import type { FlowListItem, FlowSelectionId, FlowSelectionSource, FlowSource } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -11,8 +11,8 @@ import {
 
 interface FlowPickerProps {
   items: FlowListItem[];
-  selectedFlowId: string;
-  selectedFlowSource: FlowSource;
+  selectedFlowId: FlowSelectionId;
+  selectedFlowSource: FlowSelectionSource;
   running: boolean;
   onSelect: (flowId: string, source: FlowSource) => void;
   onCreateTemporary: () => void;
@@ -49,8 +49,8 @@ export function FlowPicker({
   const templateItems = items.filter((i) => i.source === "template");
   const temporaryItems = items.filter((i) => i.source === "temporary");
   const savedItems = items.filter((i) => i.source === "saved");
-  const selectedValue = `${selectedFlowSource}:${selectedFlowId}`;
-  const canDeleteSelected = selectedFlowSource === "saved";
+  const selectedValue = selectedFlowSource && selectedFlowId ? `${selectedFlowSource}:${selectedFlowId}` : undefined;
+  const canDeleteSelected = selectedFlowSource === "saved" && !!selectedFlowId;
   const isTemporary = selectedFlowSource === "temporary";
 
   return (
@@ -125,7 +125,10 @@ export function FlowPicker({
         variant="outline"
         size="sm"
         className="h-8 gap-1"
-        onClick={() => onDeleteSaved(selectedFlowId)}
+        onClick={() => {
+          if (!selectedFlowId) return;
+          onDeleteSaved(selectedFlowId);
+        }}
         disabled={running || !canDeleteSelected}
       >
         <Trash2 className="w-3.5 h-3.5" />

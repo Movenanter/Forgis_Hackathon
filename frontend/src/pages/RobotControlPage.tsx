@@ -27,6 +27,7 @@ export function RobotControlPage() {
     sendMessage,
     updateStepParams,
     updateStepIdentity,
+    updateNodePosition,
     addNode,
     addSkillNode,
     addSkillToNode,
@@ -52,13 +53,27 @@ export function RobotControlPage() {
     setSelectedFlowId,
   } = useFlowGeneration();
   const { flowStatus, nodeStates, finishing, startFlow, pauseFlow, resumeFlow, finishFlow, resetFlow } = useFlowExecution(flow, executionFlowId);
-  const { skills, skillsByName } = useSkills();
+  const { skills, skillsByName, skillsError, refreshSkills } = useSkills();
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);
   const [nodeCreatorOpen, setNodeCreatorOpen] = useState(false);
-  const selectedSkillInfo = selectedStep ? skillsByName[selectedStep.step.skill] : undefined;
+  const selectedSkillInfo = selectedStep
+    ? skillsByName[selectedStep.step.skill] ??
+      skills.find((entry) => entry.name.trim().toLowerCase() === selectedStep.step.skill.trim().toLowerCase())
+    : undefined;
   const startNodes = flow?.nodes.filter((node) => node.type === "start").map((node) => ({ id: node.id, label: node.label })) ?? [];
   const endNodes = flow?.nodes.filter((node) => node.type === "end").map((node) => ({ id: node.id, label: node.label })) ?? [];
+
+  // Enable with: localStorage.setItem("debugSkillParams","1")
+  if (typeof window !== "undefined" && window.localStorage.getItem("debugSkillParams") === "1" && selectedStep) {
+    console.log("[selected-step-debug]", {
+      nodeId: selectedStep.nodeId,
+      stepId: selectedStep.step.id,
+      stepSkill: selectedStep.step.skill,
+      stepExecutor: selectedStep.step.executor,
+      hasSelectedSkillInfo: Boolean(selectedSkillInfo),
+    });
+  }
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background">
@@ -91,6 +106,10 @@ export function RobotControlPage() {
           selectedStep={selectedStep}
           selectedSkillInfo={selectedSkillInfo}
           skills={skills}
+          skillsError={skillsError}
+          onRetrySkills={() => {
+            void refreshSkills();
+          }}
           onDeselectStep={() => setSelectedStep(null)}
           onParamsChange={(nodeId, stepId, params) => {
             updateStepParams(nodeId, stepId, params);
@@ -193,6 +212,7 @@ export function RobotControlPage() {
               onMoveStep={moveStep}
               onConnectNodes={addEdgeToFlow}
               onRemoveEdge={removeEdgeFromFlow}
+              onNodePositionChange={updateNodePosition}
               onAddNode={() => {
                 setSelectedStep(null);
                 setNodeCreatorOpen(true);

@@ -10,15 +10,18 @@ import {
 } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import { collectDefaultParams, getDefaultValue, resolveSchemaType } from "@/services/skillSchemaService";
+import { fetchSkillByName } from "@/api/flowApi";
 import type { JsonSchema, SelectedStep, SkillInfo, StepIdentityChangeHandler } from "@/types";
 
 interface ParameterEditorProps {
   selectedStep: SelectedStep;
   skillInfo?: SkillInfo;
   skills?: SkillInfo[];
+  skillsError?: string | null;
   onDeselectStep?: () => void;
   onParamsChange?: (nodeId: string, stepId: string, params: Record<string, unknown>) => void;
   onStepIdentityChange?: StepIdentityChangeHandler;
+  onRetrySkills?: () => void;
 }
 
 function createInitialValue(schema?: JsonSchema): unknown {
@@ -37,19 +40,72 @@ function renderFieldLabel(key: string, schema?: JsonSchema): string {
   return schema?.title || key;
 }
 
+function normalizeSkillName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function inferSkillLookupCandidates(
+  stepSkill: string,
+  stepId: string,
+  knownSkills: string[],
+): string[] {
+  const ordered = new Set<string>();
+  if (stepSkill) ordered.add(stepSkill);
+
+  const normalizedKnown = knownSkills.map((name) => normalizeSkillName(name));
+  const normalizedStepSkill = normalizeSkillName(stepSkill);
+  const knownIdx = normalizedKnown.indexOf(normalizedStepSkill);
+  if (knownIdx >= 0) ordered.add(knownSkills[knownIdx]);
+
+  const normalizedStepId = normalizeSkillName(stepId);
+  for (const known of knownSkills) {
+    const normalizedKnownName = normalizeSkillName(known);
+    if (normalizedStepId.includes(normalizedKnownName)) {
+      ordered.add(known);
+    }
+  }
+
+  return [...ordered];
+}
+
 export function ParameterEditor({
   selectedStep,
   skillInfo,
   skills,
+  skillsError,
   onDeselectStep,
   onParamsChange,
   onStepIdentityChange,
+  onRetrySkills,
 }: ParameterEditorProps) {
+  const [fallbackSkillInfo, setFallbackSkillInfo] = useState<SkillInfo | undefined>(undefined);
+  const [fallbackLookupTried, setFallbackLookupTried] = useState(false);
   const skillsByName = useMemo(
     () => Object.fromEntries((skills ?? []).map((entry) => [entry.name, entry])),
     [skills],
   );
-  const currentSkillInfo = skillsByName[selectedStep.step.skill] ?? skillInfo;
+  const skillsByNormalizedName = useMemo(
+    () =>
+      Object.fromEntries((skills ?? []).map((entry) => [normalizeSkillName(entry.name), entry])),
+    [skills],
+  );
+  const currentSkillInfo =
+    skillsByName[selectedStep.step.skill] ??
+    skillsByNormalizedName[normalizeSkillName(selectedStep.step.skill)] ??
+    fallbackSkillInfo ??
+    skillInfo;
+  const knownSkillNames = useMemo(() => (skills ?? []).map((entry) => entry.name), [skills]);
+  const fallbackCandidates = useMemo(
+    () => inferSkillLookupCandidates(selectedStep.step.skill, selectedStep.step.id, knownSkillNames),
+    [knownSkillNames, selectedStep.step.id, selectedStep.step.skill],
+  );
+  const metadataSource = useMemo(() => {
+    if (skillsByName[selectedStep.step.skill]) return "exact";
+    if (skillsByNormalizedName[normalizeSkillName(selectedStep.step.skill)]) return "normalized";
+    if (fallbackSkillInfo) return "fetch";
+    if (skillInfo) return "prop";
+    return "none";
+  }, [fallbackSkillInfo, selectedStep.step.skill, skillInfo, skillsByName, skillsByNormalizedName]);
   const schema = currentSkillInfo?.params_schema;
   const properties = schema?.properties ?? {};
   const requiredSet = useMemo(() => new Set(schema?.required ?? []), [schema]);
@@ -72,6 +128,65 @@ export function ParameterEditor({
     setNumericDrafts({});
     setOptionalKeyToAdd("");
   }, [selectedStep.nodeId, selectedStep.step.id]);
+
+  useEffect(() => {
+    setFallbackSkillInfo(undefined);
+    setFallbackLookupTried(false);
+  }, [selectedStep.step.skill]);
+
+  useEffect(() => {
+    if (currentSkillInfo || !selectedStep.step.skill) return;
+    let cancelled = false;
+    const knownSkills = (skills ?? []).map((entry) => entry.name);
+    const candidates = inferSkillLookupCandidates(
+      selectedStep.step.skill,
+      selectedStep.step.id,
+      knownSkills,
+    );
+
+    const run = async () => {
+      for (const candidate of candidates) {
+        try {
+          setFallbackLookupTried(true);
+          const resolved = await fetchSkillByName(candidate);
+          if (!cancelled) {
+            setFallbackSkillInfo(resolved);
+          }
+          return;
+        } catch {
+          // Try the next candidate.
+        }
+      }
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSkillInfo, selectedStep.step.id, selectedStep.step.skill, skills]);
+
+  useEffect(() => {
+    const debugEnabled =
+      typeof window !== "undefined" && window.localStorage.getItem("debugSkillParams") === "1";
+    if (!debugEnabled) return;
+    console.log("[params-debug]", {
+      stepId: selectedStep.step.id,
+      stepSkill: selectedStep.step.skill,
+      metadataSource,
+      schemaProperties: Object.keys(properties).length,
+      fallbackCandidates,
+      skillsError,
+      fallbackLookupTried,
+    });
+  }, [
+    fallbackCandidates,
+    fallbackLookupTried,
+    metadataSource,
+    properties,
+    selectedStep.step.id,
+    selectedStep.step.skill,
+    skillsError,
+  ]);
 
   const mergedParams = useMemo(() => {
     const defaults = collectDefaultParams(schema);
@@ -112,7 +227,8 @@ export function ParameterEditor({
   };
 
   const mergeParamsForSkill = (nextSkill: string): Record<string, unknown> => {
-    const nextSkillInfo = skillsByName[nextSkill];
+    const nextSkillInfo =
+      skillsByName[nextSkill] ?? skillsByNormalizedName[normalizeSkillName(nextSkill)];
     const nextDefaults = collectDefaultParams(nextSkillInfo?.params_schema);
     const currentParams = selectedStep.step.params ?? {};
     const nextProperties = nextSkillInfo?.params_schema?.properties;
@@ -419,6 +535,37 @@ export function ParameterEditor({
 
       {/* Param fields */}
       <div className="flex-1 overflow-y-auto px-3 pb-3">
+        <div className="mb-2 rounded border border-border/60 bg-muted/20 p-2">
+          <div className="forgis-text-caption text-muted-foreground font-forgis-body">
+            skill: <span className="text-[var(--gunmetal-50)]">{selectedStep.step.skill}</span> | step:{" "}
+            <span className="text-[var(--gunmetal-50)]">{selectedStep.step.id}</span>
+          </div>
+          <div className="forgis-text-caption text-muted-foreground font-forgis-body">
+            metadata_source: <span className="text-[var(--gunmetal-50)]">{metadataSource}</span> | schema_properties:{" "}
+            <span className="text-[var(--gunmetal-50)]">{Object.keys(properties).length}</span>
+          </div>
+          {skillsError && (
+            <div className="forgis-text-caption text-[var(--status-critical)] font-forgis-body mt-1">
+              skills_error: {skillsError}
+            </div>
+          )}
+          {fallbackLookupTried && !currentSkillInfo && (
+            <div className="forgis-text-caption text-muted-foreground font-forgis-body mt-1">
+              fallback candidates tried: {fallbackCandidates.join(", ") || "(none)"}
+            </div>
+          )}
+          <div className="mt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 forgis-text-detail"
+              onClick={onRetrySkills}
+            >
+              Retry Skills Load
+            </Button>
+          </div>
+        </div>
         {activeKeys.length > 0 ? (
           <div className="space-y-2.5">
             {activeKeys.map((key) => (

@@ -25,6 +25,7 @@ class RobotExecutor(Executor):
     def __init__(self, robot_node: "RobotNode"):
         self._robot = robot_node
         self._motion_poll_interval = 0.1  # seconds
+        self._rapid_call_seq = 0
 
     async def initialize(self) -> None:
         """Wait for robot connection and set TCP."""
@@ -63,8 +64,12 @@ class RobotExecutor(Executor):
             return [135.0, 9e9, 9e9, 9e9, 9e9, 9e9]
         return [9e9, 9e9, 9e9, 9e9, 9e9, 9e9]
 
-    @staticmethod
+    def _next_rapid_call_seq(self) -> int:
+        self._rapid_call_seq += 1
+        return self._rapid_call_seq
+
     def _resolve_rapid_entrypoint(
+        self,
         task_name: str,
         module_name: str,
         proc_name: str,
@@ -75,14 +80,15 @@ class RobotExecutor(Executor):
         If callers explicitly pass custom names, preserve them.
         """
         if module_name == "MyModule" and proc_name == "my_proc":
+            seq = self._next_rapid_call_seq()
             if task_name == "T_ROB_L":
-                return "MyModule_L", "my_proc_l"
+                return f"MyModule_L_{seq}", f"my_proc_l_{seq}"
             if task_name == "T_ROB_R":
-                return "MyModule_R", "my_proc_r"
+                return f"MyModule_R_{seq}", f"my_proc_r_{seq}"
         return module_name, proc_name
 
-    @staticmethod
     def _resolve_gripper_entrypoint(
+        self,
         task_name: str,
         module_name: str,
         proc_name: str,
@@ -99,11 +105,12 @@ class RobotExecutor(Executor):
             (module_name == "MyModule" and proc_name == "my_proc")
             or (module_name == "GripperModule" and proc_name == proc_base)
         ):
+            seq = self._next_rapid_call_seq()
             if task_name == "T_ROB_L":
-                return "GripperModule_L", f"{proc_base}_l"
+                return f"GripperModule_L_{seq}", f"{proc_base}_l_{seq}"
             if task_name == "T_ROB_R":
-                return "GripperModule_R", f"{proc_base}_r"
-            return "GripperModule", proc_base
+                return f"GripperModule_R_{seq}", f"{proc_base}_r_{seq}"
+            return f"GripperModule_{seq}", f"{proc_base}_{seq}"
         return module_name, proc_name
 
     @staticmethod

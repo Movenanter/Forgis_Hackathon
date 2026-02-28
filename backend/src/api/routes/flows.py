@@ -124,6 +124,36 @@ class FlowStartRequest(BaseModel):
     """Optional request body for starting a flow with frontend overrides."""
 
     flow: Optional[FlowGenerateResponse] = None
+    expected_first_skills: Optional[list[str]] = None
+    debug_gripper_only: bool = False
+
+
+def _extract_first_skill_from_frontend(flow: FlowGenerateResponse) -> Optional[str]:
+    state_nodes = [node for node in flow.nodes if node.type == "state"]
+    state_ids = {node.id for node in state_nodes}
+    if not state_nodes:
+        return None
+
+    start_node_id = flow.active_start_node_id or "start"
+    initial_edges = [
+        edge
+        for edge in flow.edges
+        if edge.source == start_node_id and edge.target in state_ids
+    ]
+    initial_state_id = initial_edges[0].target if initial_edges else state_nodes[0].id
+    initial_state = next((node for node in state_nodes if node.id == initial_state_id), None)
+    if initial_state is None or not initial_state.steps:
+        return None
+    return initial_state.steps[0].skill
+
+
+def _extract_first_skill_from_backend(flow: FlowSchema) -> Optional[str]:
+    initial_state = next((state for state in flow.states if state.name == flow.initial_state), None)
+    if initial_state is None:
+        initial_state = flow.states[0] if flow.states else None
+    if initial_state is None or not initial_state.steps:
+        return None
+    return initial_state.steps[0].skill
 
 
 def convert_backend_to_frontend(flow: FlowSchema) -> FlowGenerateResponse:
@@ -396,6 +426,15 @@ async def start_flow(flow_id: str, request: Optional[FlowStartRequest] = None):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Flow '{flow_id}' not found",
             )
+        frontend_first_skill = _extract_first_skill_from_frontend(request.flow)
+        if request.flow.id and request.flow.id != flow_id:
+            logger.warning(
+                "Flow start id mismatch: path flow_id=%s, request.flow.id=%s, request.flow.name=%s",
+                flow_id,
+                request.flow.id,
+                request.flow.name,
+            )
+
         try:
             runtime_flow = convert_frontend_to_backend(
                 request.flow,
@@ -408,6 +447,28 @@ async def start_flow(flow_id: str, request: Optional[FlowStartRequest] = None):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Invalid frontend flow payload: {e}",
             ) from e
+        runtime_first_skill = _extract_first_skill_from_backend(runtime_flow)
+        expected_first_skills = request.expected_first_skills
+        if request.debug_gripper_only and not expected_first_skills:
+            expected_first_skills = ["gripper_init", "gripper_move_to", "gripper_grip_in"]
+        if expected_first_skills:
+            expected_set = {skill for skill in expected_first_skills if skill}
+            if runtime_first_skill not in expected_set:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "Flow start guardrail failed: first executable skill "
+                        f"'{runtime_first_skill}' does not match expected first skills "
+                        f"{sorted(expected_set)}"
+                    ),
+                )
+        logger.info(
+            "Starting runtime flow: path flow_id=%s, request.flow.id=%s, request_first_skill=%s, runtime_first_skill=%s",
+            flow_id,
+            request.flow.id,
+            frontend_first_skill,
+            runtime_first_skill,
+        )
         success, message = await manager.start_flow_definition(runtime_flow)
     else:
         success, message = await manager.start_flow(flow_id)

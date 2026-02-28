@@ -175,7 +175,16 @@ class FlowManager:
 
             # Start execution task
             self._current_task = asyncio.create_task(self._run_flow())
-            logger.info(f"Started flow: {flow.id}")
+            initial_state = next((state for state in flow.states if state.name == flow.initial_state), None)
+            if initial_state is None and flow.states:
+                initial_state = flow.states[0]
+            first_step_skill = initial_state.steps[0].skill if initial_state and initial_state.steps else None
+            logger.info(
+                "Started flow: %s (initial_state=%s, first_skill=%s)",
+                flow.id,
+                flow.initial_state,
+                first_step_skill,
+            )
             return True, f"Flow '{flow.id}' started"
 
     async def _run_flow(self) -> None:
