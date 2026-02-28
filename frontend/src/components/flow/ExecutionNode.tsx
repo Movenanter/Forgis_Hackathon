@@ -1,5 +1,6 @@
+import { useState, useRef, useEffect } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Cpu } from "lucide-react";
+import { Cpu, Trash2 } from "lucide-react";
 import { EXECUTOR_ICONS } from "@/constants/executorConfig";
 import {
   getNodeBorderColor,
@@ -10,6 +11,17 @@ import type { NodeExecStatus } from "@/types";
 
 function ExecutionNode({ data }: NodeProps<ExecNode>) {
   const { label, steps, nodeType, execState, flowStatus, style, message } = data;
+  const [editing, setEditing] = useState(false);
+  const [editValue, setEditValue] = useState(label);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) {
+      setEditValue(label);
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing, label]);
   const status = (execState?.status ?? "idle") as NodeExecStatus;
   const borderColor = getNodeBorderColor(status, flowStatus);
   const opacity = getNodeOpacity(status, flowStatus);
@@ -95,17 +107,54 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
       >
         {/* Header */}
         <div
-          className="px-3 py-2 flex items-center justify-between"
+          className="px-3 py-2 flex items-center justify-between gap-2"
           style={{ background: "var(--node-header)" }}
         >
-          <span className="forgis-text-reading font-normal text-[var(--gunmetal)] dark:text-foreground font-forgis-digit uppercase tracking-wide">
-            {label}
-          </span>
-          {totalSteps > 0 && status !== "idle" && (
-            <span className="forgis-text-caption text-muted-foreground font-forgis-digit tabular-nums">
-              {doneSteps}/{totalSteps}
+          {editing ? (
+            <input
+              ref={inputRef}
+              className="forgis-text-reading font-normal text-[var(--gunmetal)] dark:text-foreground font-forgis-digit uppercase tracking-wide bg-transparent border-b border-foreground/30 outline-none flex-1 min-w-0"
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  const trimmed = editValue.trim();
+                  if (trimmed) data.onRenameNode?.(data.nodeId, trimmed);
+                  setEditing(false);
+                } else if (e.key === "Escape") {
+                  setEditing(false);
+                }
+              }}
+              onBlur={() => {
+                const trimmed = editValue.trim();
+                if (trimmed) data.onRenameNode?.(data.nodeId, trimmed);
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <span
+              className="forgis-text-reading font-normal text-[var(--gunmetal)] dark:text-foreground font-forgis-digit uppercase tracking-wide truncate cursor-text"
+              onDoubleClick={() => setEditing(true)}
+            >
+              {label}
             </span>
           )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {totalSteps > 0 && status !== "idle" && (
+              <span className="forgis-text-caption text-muted-foreground font-forgis-digit tabular-nums">
+                {doneSteps}/{totalSteps}
+              </span>
+            )}
+            {flowStatus === "idle" && (
+              <button
+                className="flex items-center justify-center w-5 h-5 rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer border-none bg-transparent p-0"
+                onClick={(e) => { e.stopPropagation(); data.onDeleteNode?.(data.nodeId); }}
+                title="Delete node"
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Progress bar (thin, below header) */}

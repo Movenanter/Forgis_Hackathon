@@ -22,6 +22,9 @@ export function RobotControlPage() {
     loading,
     sendMessage,
     updateStepParams,
+    addNode,
+    deleteNode,
+    renameNode,
     selectedFlowId,
     setSelectedFlowId,
   } = useFlowGeneration();
@@ -73,6 +76,7 @@ export function RobotControlPage() {
           }}
           nodeCreatorOpen={nodeCreatorOpen}
           onCloseNodeCreator={() => setNodeCreatorOpen(false)}
+          onAddNode={addNode}
         />
 
         {/* Main content area - Flow canvas always visible */}
@@ -92,6 +96,8 @@ export function RobotControlPage() {
                 setNodeCreatorOpen(false);
                 setSelectedStep({ nodeId, step });
               }}
+              onDeleteNode={deleteNode}
+              onRenameNode={renameNode}
               onAddNode={() => {
                 setSelectedStep(null);
                 setNodeCreatorOpen(true);

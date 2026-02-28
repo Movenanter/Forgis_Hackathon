@@ -18,9 +18,18 @@ dependencies = [
     "rws-py",
     "rply",
     "requests",
+    "torch",
+    "torchvision",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.uv.sources]
 rws-py = { path = "./BETR-XP-LLM/rws_py", editable = true }
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
 
 

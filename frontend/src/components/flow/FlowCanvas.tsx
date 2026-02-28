@@ -38,6 +38,8 @@ interface FlowCanvasProps {
   finishing: boolean;
   onReset: () => void;
   onSelectStep?: (nodeId: string, step: FlowStep) => void;
+  onDeleteNode?: (nodeId: string) => void;
+  onRenameNode?: (nodeId: string, label: string) => void;
   onAddNode?: () => void;
 }
 
@@ -52,6 +54,8 @@ export function FlowCanvas({
   finishing,
   onReset,
   onSelectStep,
+  onDeleteNode,
+  onRenameNode,
   onAddNode,
 }: FlowCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ExecNode>([]);
@@ -81,7 +85,7 @@ export function FlowCanvas({
       return;
     }
 
-    setNodes(toReactFlowNodes(flow, nodeStates, flowStatus, onSelectStep));
+    setNodes(toReactFlowNodes(flow, nodeStates, flowStatus, onSelectStep, onDeleteNode, onRenameNode));
     setEdges(toReactFlowEdges(flow));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow]);

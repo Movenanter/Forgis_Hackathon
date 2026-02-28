@@ -15,7 +15,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 # Needed by [tool.uv.sources] local dependency: rws-py
 COPY BETR-XP-LLM/rws_py ./BETR-XP-LLM/rws_py
-RUN uv sync --frozen
+RUN uv sync
 
 COPY src/ ./src/
 COPY scripts/ ./scripts/
