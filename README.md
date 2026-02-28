@@ -172,9 +172,8 @@ python -m workspace.test_pipeline --send
 
 ```bash
 cd backend
-pip install -r requirements.txt
-cd src
-python main.py
+uv sync
+uv run python src/main.py
 # API available at http://localhost:8000
 ```
 
