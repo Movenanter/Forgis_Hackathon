@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import type { Device, SelectedStep } from "@/types";
+import type { Device, NodeCreatorState, SelectedStep } from "@/types";
 import { DEFAULT_DEVICES } from "@/constants/deviceConfig";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -15,9 +15,10 @@ interface DevicesSidebarProps {
   onParamChange?: (nodeId: string, stepId: string, key: string, value: unknown) => void;
   nodeCreatorOpen?: boolean;
   onCloseNodeCreator?: () => void;
+  onAddNode?: (creator: NodeCreatorState) => void;
 }
 
-export function DevicesSidebar({ selectedStep, onDeselectStep, onParamChange, nodeCreatorOpen, onCloseNodeCreator }: DevicesSidebarProps) {
+export function DevicesSidebar({ selectedStep, onDeselectStep, onParamChange, nodeCreatorOpen, onCloseNodeCreator, onAddNode }: DevicesSidebarProps) {
   const [devices, setDevices] = useState<Device[]>(DEFAULT_DEVICES);
   const [collapsed, setCollapsed] = useState(false);
 
@@ -63,6 +64,7 @@ export function DevicesSidebar({ selectedStep, onDeselectStep, onParamChange, no
           <NodeCreatorDialog
             open={!!nodeCreatorOpen}
             onClose={() => onCloseNodeCreator?.()}
+            onAdd={onAddNode}
           />
 
           {/* Parameter editor (inline) */}

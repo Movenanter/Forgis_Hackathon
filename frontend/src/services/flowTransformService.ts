@@ -19,6 +19,8 @@ export type ExecNodeData = {
   style?: { width: number; height: number };
   message?: string;
   onSelectStep?: (nodeId: string, step: FlowStep) => void;
+  onDeleteNode?: (nodeId: string) => void;
+  onRenameNode?: (nodeId: string, label: string) => void;
   [key: string]: unknown;
 };
 
@@ -66,6 +68,8 @@ export function toReactFlowNodes(
   nodeStates: Record<string, NodeExecState>,
   flowStatus: FlowExecStatus,
   onSelectStep?: (nodeId: string, step: FlowStep) => void,
+  onDeleteNode?: (nodeId: string) => void,
+  onRenameNode?: (nodeId: string, label: string) => void,
 ): ExecNode[] {
   return flow.nodes.map((n) => ({
     id: n.id,
@@ -80,6 +84,8 @@ export function toReactFlowNodes(
       flowStatus,
       style: n.style,
       onSelectStep,
+      onDeleteNode,
+      onRenameNode,
     },
   }));
 }
