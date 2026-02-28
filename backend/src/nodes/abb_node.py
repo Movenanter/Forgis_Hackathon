@@ -1,5 +1,6 @@
 import math
 import os
+import threading
 import time
 from typing import Any, List, Optional
 
@@ -53,6 +54,7 @@ class ABBNode(Node):
         self._operation_mode: Optional[str] = None
         self._rapid_running: Optional[bool] = None
         self._io_states: dict[str, bool] = {}
+        self._rws_lock = threading.RLock()
 
         env_ip = os.environ.get("ROBOT_IP", "127.0.0.1")
         env_port = int(os.environ.get("ROBOT_PORT", "80"))
@@ -141,8 +143,9 @@ class ABBNode(Node):
     def set_digital_output(self, pin: int, value: bool) -> None:
         signal_name = self._resolve_signal_name(pin=pin, is_output=True)
         try:
-            with self._open_rws() as rws:
-                ok = bool(rws.ios_set_signal_value(signal_name, int(value)))
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    ok = bool(rws.ios_set_signal_value(signal_name, int(value)))
             if not ok:
                 self._last_rapid_error = (
                     f"Failed setting DO signal {signal_name} to {int(value)}"
@@ -226,8 +229,9 @@ class ABBNode(Node):
 
     def _read_signal_as_bool(self, signal_name: str) -> Optional[bool]:
         try:
-            with self._open_rws() as rws:
-                value = rws.ios_get_signal_value(signal_name)
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    value = rws.ios_get_signal_value(signal_name)
             as_bool = self._lvalue_to_bool(value)
             if as_bool is not None:
                 self._io_states[signal_name] = as_bool
@@ -244,20 +248,21 @@ class ABBNode(Node):
 
         mech_unit = self.get_parameter("robot_mech_unit").get_parameter_value().string_value
         try:
-            with self._open_rws() as rws:
-                joints = rws.robot_get_joint_positions(mech_unit=mech_unit)[0]
-                self._joint_positions_deg = [float(v) for v in joints]
-                self._joint_positions_rad = [math.radians(v) for v in self._joint_positions_deg]
-                self._controller_state = (
-                    rws.controller_state.name if rws.controller_state is not None else None
-                )
-                self._operation_mode = (
-                    rws.controller_operation_mode.name
-                    if rws.controller_operation_mode is not None
-                    else None
-                )
-                self._rapid_running = bool(rws.is_rapid_running)
-                self._last_state_update_ts = now
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    joints = rws.robot_get_joint_positions(mech_unit=mech_unit)[0]
+                    self._joint_positions_deg = [float(v) for v in joints]
+                    self._joint_positions_rad = [math.radians(v) for v in self._joint_positions_deg]
+                    self._controller_state = (
+                        rws.controller_state.name if rws.controller_state is not None else None
+                    )
+                    self._operation_mode = (
+                        rws.controller_operation_mode.name
+                        if rws.controller_operation_mode is not None
+                        else None
+                    )
+                    self._rapid_running = bool(rws.is_rapid_running)
+                    self._last_state_update_ts = now
         except Exception as exc:
             self._last_rapid_error = f"Failed to refresh ABB state snapshot: {exc}"
             self.get_logger().warning(self._last_rapid_error)
@@ -360,16 +365,21 @@ class ABBNode(Node):
                     f"(attempt={attempt}/{max_attempts}, task={task_name}, module={module_name}, proc={proc_name}, "
                     f"stop_before={stop_before}, unload_after={unload_after})"
                 )
-                with self._open_rws() as rws:
-                    if stop_before:
-                        rws.rapid_stop_execution()
-                    ok = rws.execute_rapid_program(
-                        program,
-                        module_name=module_name,
-                        proc_name=proc_name,
-                        unload_after=unload_after,
-                        task_name=task_name,
-                    )
+                logger.info(
+                    "[ABB_SKILL] RAPID source "
+                    f"(task={task_name}, module={module_name}, proc={proc_name}):\n{program}"
+                )
+                with self._rws_lock:
+                    with self._open_rws() as rws:
+                        if stop_before:
+                            rws.rapid_stop_execution()
+                        ok = rws.execute_rapid_program(
+                            program,
+                            module_name=module_name,
+                            proc_name=proc_name,
+                            unload_after=unload_after,
+                            task_name=task_name,
+                        )
                 if ok:
                     logger.info(
                         "[ABB_SKILL] RAPID execution succeeded "
@@ -399,6 +409,11 @@ class ABBNode(Node):
                 )
                 time.sleep(retry_backoff_s)
                 continue
+
+            elog_msg = self._read_latest_controller_elog_summary()
+            if elog_msg:
+                logger.error(f"[ABB_SKILL] Recent ABB event log: {elog_msg}")
+                error_message = f"{error_message}; recent_elog={elog_msg}"
 
             self._last_rapid_error = error_message
             logger.error(f"[ABB_SKILL] {self._last_rapid_error}")
@@ -606,22 +621,64 @@ class ABBNode(Node):
         password = self.get_parameter("robot_password").get_parameter_value().string_value
         return ip, port, user, password
 
+    @staticmethod
+    def _extract_elog_states(resp_data: Any) -> list[dict[str, Any]]:
+        if not isinstance(resp_data, dict):
+            return []
+        if "state" in resp_data and isinstance(resp_data["state"], list):
+            return [entry for entry in resp_data["state"] if isinstance(entry, dict)]
+        embedded = resp_data.get("_embedded")
+        if isinstance(embedded, dict):
+            for key in ("_state", "resources"):
+                value = embedded.get(key)
+                if isinstance(value, list):
+                    return [entry for entry in value if isinstance(entry, dict)]
+        return []
+
+    def _read_latest_controller_elog_summary(self, domain: str = "0") -> Optional[str]:
+        """
+        Read latest ABB controller event entry summary.
+
+        Best-effort diagnostics only; never raises.
+        """
+        try:
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    resp = rws.client.call_api(f"/rw/elog/{domain}", "GET")
+                    if getattr(resp, "status_code", None) != 200:
+                        return f"elog_fetch_failed_status_{getattr(resp, 'status_code', 'unknown')}"
+                    states = self._extract_elog_states(getattr(resp, "data", {}))
+                    if not states:
+                        return "elog_empty"
+                    latest = states[-1]
+                    code = latest.get("code") or latest.get("errno") or "n/a"
+                    title = latest.get("title") or latest.get("_title") or "n/a"
+                    desc = latest.get("desc") or latest.get("description") or latest.get("msg") or "n/a"
+                    ts = latest.get("tstamp") or latest.get("timestamp") or "n/a"
+                    return f"code={code}, title={title}, desc={desc}, ts={ts}"
+        except Exception as exc:
+            return f"elog_fetch_exception={exc}"
+
     def _open_rws(self) -> RWSPy:
         ip, port, user, password = self._get_connection_params()
         if not user or not password:
             raise ValueError(
                 "Missing ABB credentials. Set ROBOT_USER and ROBOT_PASSWORD environment variables."
             )
-        return RWSPy(
-            RWSConfig(
-                rw_version=6,
-                ip=ip,
-                port=port,
-                user=user,
-                password=password,
-            ),
-            debug_mode=True,
-        )
+        try:
+            return RWSPy(
+                RWSConfig(
+                    rw_version=6,
+                    ip=ip,
+                    port=port,
+                    user=user,
+                    password=password,
+                ),
+                debug_mode=True,
+            )
+        except SystemExit as exc:
+            # rws_py currently calls exit() on login failure; convert to regular exception.
+            raise RuntimeError("Failed to initialize RWSPy connection.") from exc
 
     def _handle_test_skill(self, request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:  # noqa: ARG002
         ok = self.test_skill()
@@ -637,21 +694,22 @@ class ABBNode(Node):
         logger = self.get_logger()
         try:
             logger.info("[ABB_SKILL] test_skill start")
-            with self._open_rws() as rws:
-                rws.rapid_stop_execution()
-                rws.send_rapid_program(
-                    RAPID_ROB_L,
-                    module_name=RAPID_MODULE_NAME,
-                    proc_name=RAPID_PROC_NAME,
-                    task_name="T_ROB_L",
-                )
-                rws.execute_rapid_program(
-                    RAPID_ROB_R,
-                    module_name=RAPID_MODULE_NAME,
-                    proc_name=RAPID_PROC_NAME,
-                    unload_after=False,
-                    task_name="T_ROB_R",
-                )
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    rws.rapid_stop_execution()
+                    rws.send_rapid_program(
+                        RAPID_ROB_L,
+                        module_name=RAPID_MODULE_NAME,
+                        proc_name=RAPID_PROC_NAME,
+                        task_name="T_ROB_L",
+                    )
+                    rws.execute_rapid_program(
+                        RAPID_ROB_R,
+                        module_name=RAPID_MODULE_NAME,
+                        proc_name=RAPID_PROC_NAME,
+                        unload_after=False,
+                        task_name="T_ROB_R",
+                    )
             logger.info("[ABB_SKILL] test_skill completed")
             return True
         except Exception as e:
@@ -663,21 +721,22 @@ class ABBNode(Node):
         logger = self.get_logger()
         try:
             logger.info("[ABB_SKILL] right_move start")
-            with self._open_rws() as rws:
-                rws.rapid_stop_execution()
-                rws.send_rapid_program(
-                    RAPID_ROB_R,
-                    module_name=RAPID_MODULE_NAME,
-                    proc_name=RAPID_PROC_NAME,
-                    task_name="T_ROB_R",
-                )
-                rws.execute_rapid_program(
-                    RAPID_ROB_R,
-                    module_name=RAPID_MODULE_NAME,
-                    proc_name=RAPID_PROC_NAME,
-                    unload_after=False,
-                    task_name="T_ROB_R",
-                )
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    rws.rapid_stop_execution()
+                    rws.send_rapid_program(
+                        RAPID_ROB_R,
+                        module_name=RAPID_MODULE_NAME,
+                        proc_name=RAPID_PROC_NAME,
+                        task_name="T_ROB_R",
+                    )
+                    rws.execute_rapid_program(
+                        RAPID_ROB_R,
+                        module_name=RAPID_MODULE_NAME,
+                        proc_name=RAPID_PROC_NAME,
+                        unload_after=False,
+                        task_name="T_ROB_R",
+                    )
             logger.info("[ABB_SKILL] right_move completed")
             return True
         except Exception as e:
@@ -689,21 +748,22 @@ class ABBNode(Node):
         logger = self.get_logger()
         try:
             logger.info("[ABB_SKILL] left_move start")
-            with self._open_rws() as rws:
-                rws.rapid_stop_execution()
-                rws.send_rapid_program(
-                    RAPID_ROB_L,
-                    module_name=RAPID_MODULE_NAME,
-                    proc_name=RAPID_PROC_NAME,
-                    task_name="T_ROB_L",
-                )
-                rws.execute_rapid_program(
-                    RAPID_ROB_L,
-                    module_name=RAPID_MODULE_NAME,
-                    proc_name=RAPID_PROC_NAME,
-                    unload_after=False,
-                    task_name="T_ROB_L",
-                )
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    rws.rapid_stop_execution()
+                    rws.send_rapid_program(
+                        RAPID_ROB_L,
+                        module_name=RAPID_MODULE_NAME,
+                        proc_name=RAPID_PROC_NAME,
+                        task_name="T_ROB_L",
+                    )
+                    rws.execute_rapid_program(
+                        RAPID_ROB_L,
+                        module_name=RAPID_MODULE_NAME,
+                        proc_name=RAPID_PROC_NAME,
+                        unload_after=False,
+                        task_name="T_ROB_L",
+                    )
             logger.info("[ABB_SKILL] left_move completed")
             return True
         except Exception as e:

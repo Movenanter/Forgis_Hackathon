@@ -26,6 +26,7 @@ services:
       - ABB_DI_SIGNAL_PREFIX=${ABB_DI_SIGNAL_PREFIX:-di_}
       - ABB_DO_SIGNAL_PREFIX=${ABB_DO_SIGNAL_PREFIX:-do_}
       - ABB_STATE_CACHE_TTL_SEC=${ABB_STATE_CACHE_TTL_SEC:-0.5}
+      - ABB_RESET_DO4_ON_WS_CONNECT=${ABB_RESET_DO4_ON_WS_CONNECT:-0}
     env_file: .env
     volumes:
       - ./backend/src:/app/src

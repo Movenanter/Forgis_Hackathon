@@ -46,7 +46,6 @@ def main():
         robot_port=int(os.environ["ROBOT_PORT"]) if os.environ.get("ROBOT_PORT") else None,
         robot_user=os.environ.get("ROBOT_USER"),
         robot_password=os.environ.get("ROBOT_PASSWORD"),
-        debug_event_sink=ws_manager.emit_abb_controller_log,
     )
 
     # Executors for skill execution

@@ -105,6 +105,8 @@ export function ParameterEditor({
   }, [canonicalStepSkill, fallbackSkillInfo, selectedStep.step.skill, skillInfo, skillsByName]);
   const schema = currentSkillInfo?.params_schema;
   const properties = schema?.properties ?? {};
+  const schemaKeys = useMemo(() => Object.keys(properties), [properties]);
+  const hasSchemaProperties = schemaKeys.length > 0;
   const requiredSet = useMemo(() => new Set(schema?.required ?? []), [schema]);
   const skillOptions = useMemo(() => {
     const names = (skills ?? []).map((entry) => entry.name);
@@ -214,10 +216,28 @@ export function ParameterEditor({
   }, [schema, selectedStep.step.params]);
 
   const activeKeys = useMemo(() => {
-    const currentKeys = new Set(Object.keys(mergedParams));
-    for (const key of requiredSet) currentKeys.add(key);
-    return [...currentKeys];
-  }, [mergedParams, requiredSet]);
+    // Prefer backend schema keys when available so only supported params are editable.
+    if (hasSchemaProperties) {
+      const currentKeys = new Set<string>();
+      for (const key of schemaKeys) {
+        if (requiredSet.has(key) || Object.prototype.hasOwnProperty.call(mergedParams, key)) {
+          currentKeys.add(key);
+        }
+      }
+      return [...currentKeys];
+    }
+
+    const fallbackKeys = new Set(Object.keys(mergedParams));
+    for (const key of requiredSet) fallbackKeys.add(key);
+    return [...fallbackKeys];
+  }, [hasSchemaProperties, mergedParams, requiredSet, schemaKeys]);
+
+  const unknownParamEntries = useMemo(() => {
+    if (!hasSchemaProperties) return [];
+    return Object.entries(selectedStep.step.params ?? {}).filter(
+      ([key]) => !Object.prototype.hasOwnProperty.call(properties, key),
+    );
+  }, [hasSchemaProperties, properties, selectedStep.step.params]);
 
   const optionalKeys = useMemo(
     () =>
@@ -639,6 +659,26 @@ export function ParameterEditor({
                   >
                     Add
                   </Button>
+                </div>
+              </div>
+            )}
+            {unknownParamEntries.length > 0 && (
+              <div className="pt-1">
+                <label className="forgis-text-detail font-normal text-[var(--status-warning)] font-forgis-digit mb-1 block">
+                  Unsupported/stale parameters
+                </label>
+                <div className="space-y-1.5 rounded border border-[var(--status-warning)]/50 bg-[var(--status-warning)]/10 p-2">
+                  {unknownParamEntries.map(([key, value]) => (
+                    <div key={`unknown-${selectedStep.step.id}-${key}`} className="space-y-1">
+                      <div className="forgis-text-detail text-[var(--gunmetal-50)] font-forgis-digit">{key}</div>
+                      <textarea
+                        readOnly
+                        className="w-full px-2 py-1 bg-transparent border border-border rounded-md forgis-text-detail text-[var(--gunmetal-50)] font-forgis-body resize-y outline-none"
+                        value={JSON.stringify(value)}
+                        rows={1}
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
