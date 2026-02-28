@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FLOW_TEMPLATE_OPTIONS,
   deleteFlow,
   generateFlow,
   getFlow,
   listFlows,
   saveFlow,
   type BackendFlowSchema,
-  type FlowTemplateId,
 } from "@/api/flowApi";
 import { layoutFlow } from "@/services/flowLayoutService";
 import { canonicalizeSkillName } from "@/services/skillSchemaService";
@@ -25,8 +23,6 @@ const EXECUTOR_MAP: Record<string, string> = {
   robot_action: "robot",
   sensors: "io_robot",
 };
-
-const TEMPLATE_IDS = new Set(FLOW_TEMPLATE_OPTIONS.map((t) => t.id));
 
 type TemporaryFlowEntry = {
   flow: Flow;
@@ -85,20 +81,6 @@ function sanitizeFlowId(value: string): string {
 
 function createEdgeId(source: string, target: string): string {
   return `edge_${source}_${target}_${crypto.randomUUID().slice(0, 6)}`;
-}
-
-function inferTemplateFromPrompt(prompt: string, fallback: FlowTemplateId): FlowTemplateId {
-  const normalized = prompt.toLowerCase();
-  const hasGripIntent =
-    /\bgrip(p|ping|per)?\b/.test(normalized) ||
-    /\bgripper\b/.test(normalized) ||
-    /\bopen\b/.test(normalized) ||
-    /\bclose\b/.test(normalized);
-
-  if (hasGripIntent) {
-    return "abb_gripper_skill_test_flow";
-  }
-  return fallback;
 }
 
 function createEmptyTemporaryFlow(tempId: string): Flow {
@@ -375,7 +357,6 @@ export function useFlowGeneration() {
   const [temporaryFlows, setTemporaryFlows] = useState<Record<string, TemporaryFlowEntry>>({});
   const [selectedFlowSource, setSelectedFlowSource] = useState<FlowSelectionSource>(null);
   const [selectedFlowId, setSelectedFlowId] = useState<FlowSelectionId>(null);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<FlowTemplateId>("abb_test_move_flow");
 
   const selectedRef = useRef<{ source: FlowSelectionSource; id: FlowSelectionId }>({
     source: null,
@@ -389,7 +370,7 @@ export function useFlowGeneration() {
   const refreshSavedFlows = useCallback(async () => {
     try {
       const ids = await listFlows();
-      setSavedFlowIds(ids.filter((id) => !TEMPLATE_IDS.has(id as FlowTemplateId)));
+      setSavedFlowIds(ids);
     } catch {
       setSavedFlowIds([]);
     }
@@ -429,16 +410,6 @@ export function useFlowGeneration() {
     async (flowId: string, source: FlowSource) => {
       setLoading(true);
       try {
-        if (source === "template") {
-          const templateId = flowId as FlowTemplateId;
-          const generated = await generateFlow("load default flow", templateId);
-          setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(generated))));
-          setSelectedFlowSource("template");
-          setSelectedFlowId(templateId);
-          setSelectedTemplateId(templateId);
-          return;
-        }
-
         if (source === "saved") {
           const saved = await getFlow(flowId);
           setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(saved))));
@@ -465,7 +436,7 @@ export function useFlowGeneration() {
     const baseFlowId =
       selectedRef.current.source === "temporary" && selectedRef.current.id
         ? temporaryFlows[selectedRef.current.id]?.baseFlowId ?? selectedRef.current.id
-        : selectedRef.current.id ?? selectedTemplateId;
+        : selectedRef.current.id ?? tempId;
 
     const tempFlow: Flow = flow
       ? {
@@ -491,7 +462,7 @@ export function useFlowGeneration() {
     setFlow(normalizedTempFlow);
     setSelectedFlowSource("temporary");
     setSelectedFlowId(tempId);
-  }, [flow, selectedTemplateId, temporaryFlows]);
+  }, [flow, temporaryFlows]);
 
   const saveCurrentFlow = useCallback(
     async (name?: string) => {
@@ -546,26 +517,77 @@ export function useFlowGeneration() {
       setLoading(true);
 
       try {
-        const inferredTemplateId = inferTemplateFromPrompt(content, selectedTemplateId);
-        const result = await generateFlow(content, inferredTemplateId);
-        const laidOut = normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(result)));
-        setFlow(laidOut);
+        const result = await generateFlow(content);
 
-        if (selectedRef.current.source === "temporary") {
-          syncTemporarySnapshot(laidOut);
+        if (result.flow) {
+          const laidOut = normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(result.flow)));
+          setFlow(laidOut);
+
+          if (selectedRef.current.source === "temporary") {
+            syncTemporarySnapshot(laidOut);
+          } else {
+            setSelectedFlowSource("saved");
+            setSelectedFlowId(laidOut.id);
+          }
+
+          const stateNodes = laidOut.nodes.filter((n) => n.type === "state");
+          const stateEdges = laidOut.edges.filter(
+            (e) =>
+              stateNodes.some((n) => n.id === e.source) ||
+              stateNodes.some((n) => n.id === e.target),
+          );
+
+          const ordered: typeof stateNodes = [];
+          const visited = new Set<string>();
+          const startEdge = laidOut.edges.find(
+            (e) => laidOut.nodes.find((n) => n.id === e.source)?.type === "start",
+          );
+          let nextId = startEdge?.target;
+          while (nextId && !visited.has(nextId)) {
+            visited.add(nextId);
+            const node = stateNodes.find((n) => n.id === nextId);
+            if (node) ordered.push(node);
+            const edge = stateEdges.find((e) => e.source === nextId);
+            nextId = edge?.target;
+          }
+          for (const n of stateNodes) {
+            if (!visited.has(n.id)) ordered.push(n);
+          }
+
+          let log = `"${content}" translated to:\n\n`;
+          ordered.forEach((node, i) => {
+            log += `${i + 1}. [${node.label}]`;
+            if (node.steps && node.steps.length > 0) {
+              const skills = node.steps.map((s) => {
+                const paramStr = s.params
+                  ? Object.entries(s.params)
+                      .filter(([, v]) => v !== undefined && v !== null)
+                      .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+                      .join(", ")
+                  : "";
+                return paramStr ? `${s.skill}(${paramStr})` : s.skill;
+              });
+              log += `\n   ${skills.join(" → ")}`;
+            }
+            log += "\n";
+          });
+
+          const assistantMsg: ChatMessage = {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: log.trimEnd(),
+            timestamp: Date.now(),
+          };
+          setMessages((prev) => [...prev, assistantMsg]);
         } else {
-          setSelectedFlowSource("template");
-          setSelectedTemplateId(inferredTemplateId);
-          setSelectedFlowId(laidOut.id);
+          const assistantMsg: ChatMessage = {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: result.message ?? "No flow was generated.",
+            timestamp: Date.now(),
+          };
+          setMessages((prev) => [...prev, assistantMsg]);
         }
-
-        const assistantMsg: ChatMessage = {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: `Flow generated with ${result.nodes.length} nodes and ${result.edges.length} edges.`,
-          timestamp: Date.now(),
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
       } catch (err) {
         const errorMsg: ChatMessage = {
           id: crypto.randomUUID(),
@@ -578,7 +600,7 @@ export function useFlowGeneration() {
         setLoading(false);
       }
     },
-    [selectedTemplateId, syncTemporarySnapshot],
+    [syncTemporarySnapshot],
   );
 
   const updateStepParams = useCallback(
@@ -839,9 +861,9 @@ export function useFlowGeneration() {
     return validateActiveBoundaries(flow);
   }, [flow]);
 
-  const selectTemplateFlow = useCallback(
-    (flowId: FlowTemplateId) => {
-      void loadFlow(flowId, "template");
+  const selectFlow = useCallback(
+    (flowId: string) => {
+      void loadFlow(flowId, "saved");
     },
     [loadFlow],
   );
@@ -849,11 +871,6 @@ export function useFlowGeneration() {
   useEffect(() => {
     void refreshSavedFlows();
   }, [refreshSavedFlows]);
-
-  const templateItems: FlowListItem[] = useMemo(
-    () => FLOW_TEMPLATE_OPTIONS.map((t) => ({ id: t.id, name: t.name, source: "template" as const })),
-    [],
-  );
 
   const temporaryItems: FlowListItem[] = useMemo(
     () =>
@@ -871,13 +888,13 @@ export function useFlowGeneration() {
   );
 
   const flowLibrary = useMemo(
-    () => [...templateItems, ...temporaryItems, ...savedItems],
-    [savedItems, templateItems, temporaryItems],
+    () => [...temporaryItems, ...savedItems],
+    [savedItems, temporaryItems],
   );
 
   const executionFlowId =
     selectedFlowSource === "temporary" && selectedFlowId
-      ? temporaryFlows[selectedFlowId]?.baseFlowId ?? selectedTemplateId
+      ? temporaryFlows[selectedFlowId]?.baseFlowId ?? selectedFlowId
       : selectedFlowId ?? undefined;
 
   return {
@@ -902,8 +919,7 @@ export function useFlowGeneration() {
     removeEdgeFromFlow,
     validateForExecutionOrSave,
     selectedFlowId,
-    setSelectedFlowId: selectTemplateFlow,
-    selectedTemplateId,
+    setSelectedFlowId: selectFlow,
     selectedFlowSource,
     flowLibrary,
     loadFlow,
