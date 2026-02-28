@@ -21,7 +21,9 @@ Usage:
     # → FlowSchema ready to pass to FlowManager.start_flow_definition(flow)
 """
 
+import skills.robot  # noqa: F401 — triggers @register_skill decorators
 from flow.schemas import FlowSchema, StateSchema, StepSchema
+from skills.registry import get_skill
 
 from .primitives import go_home, pick, place
 from .registry import get_registry
@@ -65,6 +67,12 @@ def compile_flow(task_plan: list[dict], flow_id: str = "generated_flow") -> Flow
                 f"Unknown action '{action_type}' at index {i}. "
                 f"Supported: pick, place, home."
             )
+
+    for s in raw_steps:
+        try:
+            get_skill(s["skill"])
+        except KeyError:
+            raise ValueError(f"Skill '{s['skill']}' not found in registry — check skills are imported")
 
     steps = [StepSchema(**s) for s in raw_steps]
 
