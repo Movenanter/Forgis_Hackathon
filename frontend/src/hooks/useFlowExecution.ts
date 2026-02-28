@@ -227,8 +227,18 @@ export function useFlowExecution(
     setNodeStates(initial);
     setFinishing(false);
 
+    const allSkills = flow.nodes
+      .filter((node) => node.type === "state")
+      .flatMap((node) => node.steps ?? [])
+      .map((step) => step.skill);
+    const gripperSkillSet = new Set(["gripper_init", "gripper_move_to", "gripper_grip_in"]);
+    const gripperOnlyFlow = allSkills.length > 0 && allSkills.every((skill) => gripperSkillSet.has(skill));
+
     await connectWebSocket();
-    await apiStartFlow(flow, executionFlowId);
+    await apiStartFlow(flow, executionFlowId, {
+      expectedFirstSkills: gripperOnlyFlow ? Array.from(gripperSkillSet) : undefined,
+      debugGripperOnly: gripperOnlyFlow,
+    });
   }, [flow, connectWebSocket, executionFlowId]);
 
   const pauseFlow = useCallback(async () => {

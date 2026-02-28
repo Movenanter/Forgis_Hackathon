@@ -40,3 +40,23 @@ export function collectDefaultParams(schema?: JsonSchema): Record<string, unknow
   return defaults;
 }
 
+export function normalizeSkillToken(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+export function canonicalizeSkillName(rawSkill: string, knownSkillNames: string[] = []): string {
+  const normalizedRaw = normalizeSkillToken(rawSkill);
+  if (!normalizedRaw) return rawSkill;
+  if (knownSkillNames.length === 0) return normalizedRaw;
+
+  const exact = knownSkillNames.find((name) => name === rawSkill);
+  if (exact) return exact;
+
+  const normalizedMatch = knownSkillNames.find((name) => normalizeSkillToken(name) === normalizedRaw);
+  return normalizedMatch ?? normalizedRaw;
+}
+
+export function prettifySkillName(skillName: string): string {
+  return skillName.replace(/_/g, " ");
+}
+

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { NodeCreatorState } from "@/types";
+import { useEffect, useMemo, useState } from "react";
+import type { NodeCreatorState, SkillInfo } from "@/types";
 import { NODE_TYPES, TASKS, EMPTY_CREATOR } from "@/constants/executorConfig";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,10 +24,28 @@ interface NodeCreatorDialogProps {
   open: boolean;
   onClose: () => void;
   onAdd?: (creator: NodeCreatorState) => void;
+  skills?: SkillInfo[];
 }
 
-export function NodeCreatorDialog({ open, onClose, onAdd }: NodeCreatorDialogProps) {
+const EXECUTOR_BY_NODE_TYPE: Record<string, string> = {
+  robot_action: "robot",
+  sensors: "io_robot",
+};
+
+function prettifySkillName(skillName: string): string {
+  return skillName.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+export function NodeCreatorDialog({ open, onClose, onAdd, skills }: NodeCreatorDialogProps) {
   const [creator, setCreator] = useState<NodeCreatorState>(EMPTY_CREATOR);
+  const taskOptions = useMemo(() => {
+    const expectedExecutor = creator.nodeType ? EXECUTOR_BY_NODE_TYPE[creator.nodeType] : null;
+    if (!expectedExecutor) return TASKS;
+    const liveOptions = (skills ?? [])
+      .filter((skill) => skill.executor_type === expectedExecutor)
+      .map((skill) => ({ value: skill.name, label: prettifySkillName(skill.name) }));
+    return liveOptions.length > 0 ? liveOptions : TASKS;
+  }, [creator.nodeType, skills]);
 
   // Reset creator form when panel opens
   useEffect(() => {
@@ -64,16 +82,16 @@ export function NodeCreatorDialog({ open, onClose, onAdd }: NodeCreatorDialogPro
 
           {creator.nodeType && (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="node-task">Task</Label>
+              <Label htmlFor="node-task">Skill</Label>
               <Select
                 value={creator.task ?? ""}
                 onValueChange={(v) => setCreator((prev) => ({ ...prev, task: v, label: "" }))}
               >
                 <SelectTrigger id="node-task">
-                  <SelectValue placeholder="Select task..." />
+                  <SelectValue placeholder="Select skill..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {TASKS.map((t) => (
+                  {taskOptions.map((t) => (
                     <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
                   ))}
                 </SelectContent>

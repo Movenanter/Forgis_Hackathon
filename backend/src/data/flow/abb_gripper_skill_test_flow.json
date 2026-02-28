@@ -16,7 +16,7 @@
             "task_name": "T_ROB_R",
             "max_speed": 10,
             "hold_force": 10,
-            "stop_before": false
+            "stop_before": true
           },
           "timeout_ms": 60000
         },
@@ -38,6 +38,16 @@
           "params": {
             "task_name": "T_ROB_R",
             "hold_force": 5,
+            "stop_before": false
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "r_grip_out",
+          "skill": "gripper_grip_out",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
             "stop_before": false
           },
           "timeout_ms": 60000
@@ -77,7 +87,7 @@
             "task_name": "T_ROB_L",
             "max_speed": 10,
             "hold_force": 10,
-            "stop_before": false
+            "stop_before": true
           },
           "timeout_ms": 60000
         },
@@ -99,6 +109,16 @@
           "params": {
             "task_name": "T_ROB_L",
             "hold_force": 5,
+            "stop_before": false
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "l_grip_out",
+          "skill": "gripper_grip_out",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_L",
             "stop_before": false
           },
           "timeout_ms": 60000

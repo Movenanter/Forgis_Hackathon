@@ -4,7 +4,7 @@ import { CoderSidebar } from "@/components/chat/CoderSidebar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
 import { FlowPicker } from "@/components/flow/FlowPicker";
 import { SkillPalette } from "@/components/flow/SkillPalette";
-import { DevicesSidebar } from "@/components/devices/DevicesSidebar";
+import { ParameterEditor } from "@/components/devices/ParameterEditor";
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -16,7 +16,7 @@ import {
 import { useFlowGeneration } from "@/hooks/useFlowGeneration";
 import { useFlowExecution } from "@/hooks/useFlowExecution";
 import { useSkills } from "@/hooks/useSkills";
-import { collectDefaultParams } from "@/services/skillSchemaService";
+import { canonicalizeSkillName, collectDefaultParams } from "@/services/skillSchemaService";
 import type { SelectedStep } from "@/types";
 
 export function RobotControlPage() {
@@ -27,7 +27,7 @@ export function RobotControlPage() {
     sendMessage,
     updateStepParams,
     updateStepIdentity,
-    addNode,
+    updateNodePosition,
     addSkillNode,
     addSkillToNode,
     addBoundaryNode,
@@ -52,13 +52,28 @@ export function RobotControlPage() {
     setSelectedFlowId,
   } = useFlowGeneration();
   const { flowStatus, nodeStates, finishing, startFlow, pauseFlow, resumeFlow, finishFlow, resetFlow } = useFlowExecution(flow, executionFlowId);
-  const { skills, skillsByName } = useSkills();
+  const { skills, skillsByName, skillsError, refreshSkills } = useSkills();
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);
-  const [nodeCreatorOpen, setNodeCreatorOpen] = useState(false);
-  const selectedSkillInfo = selectedStep ? skillsByName[selectedStep.step.skill] : undefined;
+  const knownSkillNames = skills.map((entry) => entry.name);
+  const selectedSkillInfo = selectedStep
+    ? skillsByName[canonicalizeSkillName(selectedStep.step.skill, knownSkillNames)] ??
+      skillsByName[selectedStep.step.skill] ??
+      skills.find((entry) => entry.name.trim().toLowerCase() === selectedStep.step.skill.trim().toLowerCase())
+    : undefined;
   const startNodes = flow?.nodes.filter((node) => node.type === "start").map((node) => ({ id: node.id, label: node.label })) ?? [];
   const endNodes = flow?.nodes.filter((node) => node.type === "end").map((node) => ({ id: node.id, label: node.label })) ?? [];
+
+  // Enable with: localStorage.setItem("debugSkillParams","1")
+  if (typeof window !== "undefined" && window.localStorage.getItem("debugSkillParams") === "1" && selectedStep) {
+    console.log("[selected-step-debug]", {
+      nodeId: selectedStep.nodeId,
+      stepId: selectedStep.step.id,
+      stepSkill: selectedStep.step.skill,
+      stepExecutor: selectedStep.step.executor,
+      hasSelectedSkillInfo: Boolean(selectedSkillInfo),
+    });
+  }
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background">
@@ -87,42 +102,47 @@ export function RobotControlPage() {
         </Breadcrumb>
       </div>
       <div className="flex flex-1 overflow-hidden">
-        <DevicesSidebar
-          selectedStep={selectedStep}
-          selectedSkillInfo={selectedSkillInfo}
-          skills={skills}
-          onDeselectStep={() => setSelectedStep(null)}
-          onParamsChange={(nodeId, stepId, params) => {
-            updateStepParams(nodeId, stepId, params);
-            setSelectedStep((prev) =>
-              prev
-                ? { ...prev, step: { ...prev.step, params } }
-                : prev
-            );
-          }}
-          onStepIdentityChange={(nodeId, stepId, skill, executor, params) => {
-            updateStepIdentity(nodeId, stepId, skill, executor);
-            if (params) {
-              updateStepParams(nodeId, stepId, params);
-            }
-            setSelectedStep((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    step: {
-                      ...prev.step,
-                      skill,
-                      executor,
-                      params: params ?? prev.step.params,
-                    },
-                  }
-                : prev,
-            );
-          }}
-          nodeCreatorOpen={nodeCreatorOpen}
-          onCloseNodeCreator={() => setNodeCreatorOpen(false)}
-          onAddNode={addNode}
-        />
+        {selectedStep && (
+          <div className="w-[360px] shrink-0 border-r border-border bg-card min-h-0 overflow-hidden flex flex-col">
+            <ParameterEditor
+              selectedStep={selectedStep}
+              skillInfo={selectedSkillInfo}
+              skills={skills}
+              skillsError={skillsError}
+              onRetrySkills={() => {
+                void refreshSkills();
+              }}
+              onDeselectStep={() => setSelectedStep(null)}
+              onParamsChange={(nodeId, stepId, params) => {
+                updateStepParams(nodeId, stepId, params);
+                setSelectedStep((prev) =>
+                  prev
+                    ? { ...prev, step: { ...prev.step, params } }
+                    : prev
+                );
+              }}
+              onStepIdentityChange={(nodeId, stepId, skill, executor, params) => {
+                updateStepIdentity(nodeId, stepId, skill, executor);
+                if (params) {
+                  updateStepParams(nodeId, stepId, params);
+                }
+                setSelectedStep((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        step: {
+                          ...prev.step,
+                          skill,
+                          executor,
+                          params: params ?? prev.step.params,
+                        },
+                      }
+                    : prev,
+                );
+              }}
+            />
+          </div>
+        )}
 
         {/* Main content area - Flow canvas + skill palette stacked */}
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-[var(--panel)]">
@@ -184,7 +204,6 @@ export function RobotControlPage() {
               finishing={finishing}
               onReset={resetFlow}
               onSelectStep={(nodeId, step) => {
-                setNodeCreatorOpen(false);
                 setSelectedStep({ nodeId, step });
               }}
               onDeleteNode={deleteNode}
@@ -193,9 +212,9 @@ export function RobotControlPage() {
               onMoveStep={moveStep}
               onConnectNodes={addEdgeToFlow}
               onRemoveEdge={removeEdgeFromFlow}
+              onNodePositionChange={updateNodePosition}
               onAddNode={() => {
                 setSelectedStep(null);
-                setNodeCreatorOpen(true);
               }}
               onDropSkill={(skill, executor, targetNodeId) => {
                 const defaults = collectDefaultParams(skillsByName[skill]?.params_schema);

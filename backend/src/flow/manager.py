@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Optional
 
-from skills import get_skill
+from skills import get_skill, list_skills
 
 from .executor import FlowExecutor, FlowExecutionResult
 from .loader import FlowLoader
@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from executors import Executor
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_skill_token(value: str) -> str:
+    return value.strip().lower().replace(" ", "_").replace("-", "_")
 
 
 class FlowManager:
@@ -83,9 +87,27 @@ class FlowManager:
                 try:
                     skill = get_skill(step.skill)
                 except KeyError:
+                    available_skills = [entry["name"] for entry in list_skills()]
+                    normalized_requested = _normalize_skill_token(step.skill)
+                    suggestion = next(
+                        (
+                            name
+                            for name in available_skills
+                            if _normalize_skill_token(name) == normalized_requested
+                        ),
+                        None,
+                    )
+                    remediation = (
+                        f" Did you mean '{suggestion}'?"
+                        if suggestion
+                        else " Use canonical skill IDs from /api/skills (for example gripper_init)."
+                    )
                     return (
                         False,
-                        f"Step '{step.id}' in state '{state.name}' references unknown skill '{step.skill}'",
+                        (
+                            f"Step '{step.id}' in state '{state.name}' references unknown skill "
+                            f"'{step.skill}'.{remediation}"
+                        ),
                     )
 
                 if step.executor != skill.executor_type:
@@ -175,7 +197,16 @@ class FlowManager:
 
             # Start execution task
             self._current_task = asyncio.create_task(self._run_flow())
-            logger.info(f"Started flow: {flow.id}")
+            initial_state = next((state for state in flow.states if state.name == flow.initial_state), None)
+            if initial_state is None and flow.states:
+                initial_state = flow.states[0]
+            first_step_skill = initial_state.steps[0].skill if initial_state and initial_state.steps else None
+            logger.info(
+                "Started flow: %s (initial_state=%s, first_skill=%s)",
+                flow.id,
+                flow.initial_state,
+                first_step_skill,
+            )
             return True, f"Flow '{flow.id}' started"
 
     async def _run_flow(self) -> None:

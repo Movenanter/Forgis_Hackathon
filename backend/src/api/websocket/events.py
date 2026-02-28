@@ -30,6 +30,7 @@ class EventType(str, Enum):
 
     # Telemetry events
     ROBOT_STATE = "robot_state"
+    ABB_CONTROLLER_LOG = "abb_controller_log"
 
     # Camera events
     CAMERA_FRAME = "camera_frame"

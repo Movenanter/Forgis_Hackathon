@@ -14,9 +14,11 @@ interface DevicesSidebarProps {
   selectedStep?: SelectedStep | null;
   selectedSkillInfo?: SkillInfo;
   skills?: SkillInfo[];
+  skillsError?: string | null;
   onDeselectStep?: () => void;
   onParamsChange?: (nodeId: string, stepId: string, params: Record<string, unknown>) => void;
   onStepIdentityChange?: StepIdentityChangeHandler;
+  onRetrySkills?: () => void;
   nodeCreatorOpen?: boolean;
   onCloseNodeCreator?: () => void;
   onAddNode?: (creator: NodeCreatorState) => void;
@@ -26,9 +28,11 @@ export function DevicesSidebar({
   selectedStep,
   selectedSkillInfo,
   skills,
+  skillsError,
   onDeselectStep,
   onParamsChange,
   onStepIdentityChange,
+  onRetrySkills,
   nodeCreatorOpen,
   onCloseNodeCreator,
   onAddNode,
@@ -61,7 +65,7 @@ export function DevicesSidebar({
       </button>
 
       {!collapsed && (
-        <div className="flex flex-col pt-10 px-3 pb-0 overflow-hidden h-full">
+        <div className="flex flex-col pt-10 px-3 pb-2 h-full min-h-0">
           {/* Header */}
           <div className="flex items-center justify-between mb-3">
             <h2 className="forgis-text-title font-normal uppercase text-[var(--gunmetal-50)] leading-none font-forgis-digit">
@@ -79,7 +83,7 @@ export function DevicesSidebar({
           </div>
 
           {/* Device list */}
-          <div className={cn("overflow-y-auto -mx-3", selectedStep ? "shrink-0 max-h-[40%]" : "flex-1")}>
+          <div className={cn("overflow-y-auto -mx-3", selectedStep ? "shrink-0 max-h-[28%]" : "flex-1")}>
             <DeviceList devices={devices} compact />
           </div>
 
@@ -88,6 +92,7 @@ export function DevicesSidebar({
             open={!!nodeCreatorOpen}
             onClose={() => onCloseNodeCreator?.()}
             onAdd={onAddNode}
+            skills={skills}
           />
 
           {/* Parameter editor (inline) */}
@@ -96,9 +101,11 @@ export function DevicesSidebar({
               selectedStep={selectedStep}
               skillInfo={selectedSkillInfo}
               skills={skills}
+              skillsError={skillsError}
               onDeselectStep={onDeselectStep}
               onParamsChange={onParamsChange}
               onStepIdentityChange={onStepIdentityChange}
+              onRetrySkills={onRetrySkills}
             />
           )}
         </div>

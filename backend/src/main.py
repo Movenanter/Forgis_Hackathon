@@ -37,11 +37,16 @@ def run_ros_executor(ros_executor: MultiThreadedExecutor) -> None:
 def main():
     rclpy.init()
 
-    # ROS 2 nodes
-    robot = ABBNode()
-
     # WebSocket manager for real-time events
     ws_manager = WebSocketManager()
+
+    # ROS 2 nodes
+    robot = ABBNode(
+        robot_ip=os.environ.get("ROBOT_IP"),
+        robot_port=int(os.environ["ROBOT_PORT"]) if os.environ.get("ROBOT_PORT") else None,
+        robot_user=os.environ.get("ROBOT_USER"),
+        robot_password=os.environ.get("ROBOT_PASSWORD"),
+    )
 
     # Executors for skill execution
     robot_executor = RobotExecutor(robot)

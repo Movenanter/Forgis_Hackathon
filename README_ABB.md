@@ -69,6 +69,47 @@ Flow control endpoints:
 - ABB connection params: `robot_ip`, `robot_port`, `robot_user`, `robot_password`
 - ABB task names in flows/scripts should match your controller (`T_ROB_L`, `T_ROB_R`)
 
+## Required Environment Variables
+
+Set these in `.env` (used by `docker-compose.yml`) before running live ABB commands:
+
+- `ROBOT_IP` (controller IP, default `127.0.0.1`)
+- `ROBOT_PORT` (default `80`)
+- `ROBOT_USER` (default `Default User`)
+- `ROBOT_PASSWORD` (no default; set explicitly for real controller)
+- `ROBOT_MECH_UNIT` (default `ROB_1`)
+- `ABB_DI_SIGNAL_PREFIX` / `ABB_DO_SIGNAL_PREFIX` (defaults `di_` / `do_`)
+- `ABB_STATE_CACHE_TTL_SEC` (default `0.5`)
+
+If `ROBOT_PASSWORD` is unset, ABB commands will fail fast with a clear credentials error.
+
+## ABB Smoke Test Checklist
+
+Run these checks in order to validate RWS + RAPID integration safely:
+
+1. **Controller Preconditions**
+   - Controller in `AUTO`
+   - Safety chain closed and motors can be turned on
+   - Correct task names available (`T_ROB_L`, `T_ROB_R`)
+2. **Backend Health**
+   - `curl http://localhost:8000/health`
+   - `robot_connected` should become `true` after ABB connectivity is valid
+3. **State Endpoint**
+   - `curl http://localhost:8000/api/robot/state`
+   - Verify `controller_state`, `operation_mode`, `rapid_running`, `joints_deg`
+4. **Single Joint Move**
+   - Start `abb_right_move_flow` and confirm one `MoveAbsJ` executes
+   - Confirm backend logs include RAPID module/proc and elapsed time
+5. **Single Linear Move**
+   - Start a flow step using `move_linear`
+   - Confirm target pose executes and no RAPID error is reported
+6. **Single Gripper Command**
+   - Run `abb_gripper_skill_test_flow`
+   - Confirm `g_init`, `g_MoveTo`, `g_GripIn` execute on expected task
+7. **Failure Logging Check**
+   - Intentionally send unreachable joints or wrong task
+   - Confirm API/logs expose deterministic ABB failure context (`controller_state`, `op_mode`, RAPID status)
+
 ## Safety
 
 These commands execute real robot motion and gripper actions.
