@@ -555,8 +555,7 @@ async def resume_flow():
     return FlowResumeResponse(success=True, message=message)
 
 
-# Default flow loaded when no AI generation is implemented.
-# Hackathon challenge: replace this endpoint with real LLM-based flow generation.
+# Default flow loaded when automatic generation is not implemented.
 _DEFAULT_FLOW_ID = "abb_test_move_flow"
 _AVAILABLE_GENERATED_FLOWS = {
     "abb_test_move_flow",
@@ -571,7 +570,7 @@ async def generate_flow(request: FlowGenerateRequest):
     """
     Load and return the default flow definition.
 
-    TODO (hackathon): Implement AI-based flow generation from the natural
+    TODO (hackathon): Implement prompt-based flow generation from the natural
     language prompt in `request.prompt`. The response must conform to
     FlowGenerateResponse (nodes + edges in frontend format).
     """
