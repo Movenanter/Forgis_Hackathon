@@ -7,9 +7,7 @@ dependencies = [
     "uvicorn",
     "opencv-python",
     "numpy",
-    "google-generativeai",
     "pydantic",
     "websockets",
     "ultralytics>=8.0.0",
-    "openai>=1.0.0",
 ]

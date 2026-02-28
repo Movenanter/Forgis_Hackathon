@@ -1,4 +1,4 @@
-"""Camera executor for YOLO detection, OpenAI Vision, and frame streaming."""
+"""Camera executor for YOLO detection and frame streaming."""
 
 import asyncio
 import base64
@@ -6,10 +6,6 @@ import logging
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
-
-import cv2
-import numpy as np
-from openai import AsyncAzureOpenAI
 
 from .base import Executor
 
@@ -44,9 +40,9 @@ class BoundingBox:
 
 class CameraExecutor(Executor):
     """
-    Executor for camera operations including YOLO detection and OpenAI Vision.
+    Executor for camera operations including YOLO detection.
 
-    Provides streaming, object detection, and OCR capabilities.
+    Provides streaming and object detection capabilities.
     """
 
     executor_type = "camera"
@@ -65,11 +61,7 @@ class CameraExecutor(Executor):
         self._yolo_model = None
         self._yolo_model_name = os.environ.get("YOLO_MODEL", "/app/weights/roboflow_logistics.pt")
 
-        # Azure OpenAI client (lazy loaded)
-        self._openai_client: Optional[AsyncAzureOpenAI] = None
-        self._azure_deployment = os.environ.get("AZURE_OPENAI_DEPLOYMENT", "gpt-4o")
-
-        # Last detection result for cropping
+        # Last detection result for downstream consumers
         self._last_bbox: Optional[BoundingBox] = None
 
     async def initialize(self) -> None:
@@ -79,10 +71,6 @@ class CameraExecutor(Executor):
         # # Pre-load YOLO model in background to avoid delay on first detection
         # loop = asyncio.get_event_loop()
         # await loop.run_in_executor(None, self._get_yolo_model)
-
-        # Pre-initialize Azure OpenAI client AND warm up the HTTP connection
-        # so the first real read_label() call doesn't pay the TLS/auth cold-start
-        await self._warmup_openai()
 
         timeout = 10.0
         elapsed = 0.0
@@ -113,35 +101,6 @@ class CameraExecutor(Executor):
             self._yolo_model = YOLO(self._yolo_model_name)
             logger.info("YOLO model loaded")
         return self._yolo_model
-
-    def _get_openai_client(self) -> AsyncAzureOpenAI:
-        """Get or create Azure OpenAI client."""
-        if self._openai_client is None:
-            self._openai_client = AsyncAzureOpenAI(
-                api_key=os.environ.get("AZURE_OPENAI_API_KEY"),
-                api_version=os.environ.get("AZURE_OPENAI_API_VERSION", "2024-02-15-preview"),
-                azure_endpoint=os.environ.get("AZURE_OPENAI_ENDPOINT"),
-            )
-        return self._openai_client
-
-    async def _warmup_openai(self) -> None:
-        """Send a minimal request to establish the HTTP/TLS connection pool.
-
-        This eliminates the cold-start latency on the first real read_label() call.
-        """
-        try:
-            client = self._get_openai_client()
-            await asyncio.wait_for(
-                client.chat.completions.create(
-                    model=self._azure_deployment,
-                    messages=[{"role": "user", "content": "hi"}],
-                    max_completion_tokens=1,
-                ),
-                timeout=15.0,
-            )
-            logger.info("Azure OpenAI connection warmed up successfully")
-        except Exception as e:
-            logger.warning(f"Azure OpenAI warmup failed (non-fatal): {e}")
 
     # --- Streaming ---
 
@@ -345,207 +304,6 @@ class CameraExecutor(Executor):
     def get_last_bbox(self) -> Optional[BoundingBox]:
         """Get the last detected bounding box."""
         return self._last_bbox
-
-    # --- OpenAI Vision / OCR ---
-
-    async def read_label(
-        self,
-        prompt: str,
-        use_bbox: bool = True,
-        crop_margin: float = 0.1,
-    ) -> dict:
-        """
-        Use GPT-4V to read text/labels from the image.
-
-        Args:
-            prompt: Instruction for what to read (e.g., "Read the product label").
-            use_bbox: If True and last detection exists, crop to that region.
-            crop_margin: Margin around bbox as fraction of bbox size.
-
-        Returns:
-            Dict with 'label' (extracted text) and 'success' status.
-        """
-        # Brief delay to let the box settle under the camera
-        await asyncio.sleep(1.5)
-
-        frame = self._camera.get_latest_frame()
-        if frame is None:
-            return {"success": False, "label": "", "error": "No frame available"}
-
-        # Crop to fixed pick zone (125x125 centered at frame_center + 50px right, + 75px down)
-        frame, _, _ = self._crop_to_pick_zone(frame)
-
-        # Optionally crop further to last detected bbox
-        # if use_bbox and self._last_bbox:
-            # frame = self._crop_to_bbox(frame, self._last_bbox, margin=crop_margin)
-
-        # Save debug image to see what is sent to the API
-        cv2.imwrite("/app/debug_label_crop.jpg", frame)
-        logger.info(f"read_label: saved debug crop to /app/debug_label_crop.jpg (shape={frame.shape})")
-
-        # Encode frame to JPEG
-        encode_params = [cv2.IMWRITE_JPEG_QUALITY, 90]
-        success, encoded = cv2.imencode(".jpg", frame, encode_params)
-        if not success:
-            return {"success": False, "label": "", "error": "Failed to encode image"}
-
-        image_bytes = encoded.tobytes()
-        b64_image = base64.b64encode(image_bytes).decode()
-
-        try:
-            client = self._get_openai_client()
-            response = await asyncio.wait_for(
-                client.chat.completions.create(
-                    model=self._azure_deployment,
-                    messages=[
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": prompt},
-                                {
-                                    "type": "image_url",
-                                    "image_url": {"url": f"data:image/jpeg;base64,{b64_image}"},
-                                },
-                            ],
-                        }
-                    ],
-                    max_completion_tokens=300,
-                ),
-                timeout=50.0,  # generous timeout to handle cold-start connection
-            )
-
-            label = response.choices[0].message.content or ""
-            logger.info(f"OpenAI Vision response: {label[:100]}...")
-            return {"success": True, "label": label.strip()}
-
-        except asyncio.TimeoutError:
-            logger.error("OpenAI Vision timeout after 25 seconds")
-            return {"success": False, "label": "", "error": "OpenAI Vision timeout"}
-        except Exception as e:
-            logger.error(f"OpenAI Vision error: {e}")
-            return {"success": False, "label": "", "error": str(e)}
-
-    async def check_quality(
-        self,
-        prompt: str,
-        use_bbox: bool = False,
-        crop_margin: float = 0.1,
-    ) -> dict:
-        """
-        Use GPT-4V to check if a label is readable.
-
-        Args:
-            prompt: Instruction for quality check (should ask for READABLE/NOT_READABLE).
-            use_bbox: If True and last detection exists, crop to that region.
-            crop_margin: Margin around bbox as fraction of bbox size.
-
-        Returns:
-            Dict with 'readable' (bool) and 'success' status.
-        """
-        # Brief delay to let the box settle under the camera
-        await asyncio.sleep(1.5)
-
-        frame = self._camera.get_latest_frame()
-        if frame is None:
-            return {"success": False, "readable": False, "error": "No frame available"}
-
-        # Crop to fixed pick zone
-        frame, _, _ = self._crop_to_pick_zone(frame)
-
-        # Save debug image
-        cv2.imwrite("/app/debug_qc_crop.jpg", frame)
-        logger.info(f"check_quality: saved debug crop to /app/debug_qc_crop.jpg (shape={frame.shape})")
-
-        # Encode frame to JPEG
-        encode_params = [cv2.IMWRITE_JPEG_QUALITY, 90]
-        success, encoded = cv2.imencode(".jpg", frame, encode_params)
-        if not success:
-            return {"success": False, "readable": False, "error": "Failed to encode image"}
-
-        image_bytes = encoded.tobytes()
-        b64_image = base64.b64encode(image_bytes).decode()
-
-        try:
-            client = self._get_openai_client()
-            response = await asyncio.wait_for(
-                client.chat.completions.create(
-                    model=self._azure_deployment,
-                    messages=[
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": prompt},
-                                {
-                                    "type": "image_url",
-                                    "image_url": {"url": f"data:image/jpeg;base64,{b64_image}"},
-                                },
-                            ],
-                        }
-                    ],
-                    max_completion_tokens=50,
-                ),
-                timeout=50.0,
-            )
-
-            raw_response = response.choices[0].message.content or ""
-            raw_response = raw_response.strip().upper()
-            logger.info(f"check_quality OpenAI response: {raw_response}")
-
-            # Parse response - look for READABLE or NOT_READABLE
-            readable = "READABLE" in raw_response and "NOT_READABLE" not in raw_response
-
-            return {
-                "success": True,
-                "readable": readable,
-                "raw_response": raw_response,
-            }
-
-        except asyncio.TimeoutError:
-            logger.error("check_quality: OpenAI Vision timeout")
-            return {"success": False, "readable": False, "error": "OpenAI Vision timeout"}
-        except Exception as e:
-            logger.error(f"check_quality: OpenAI Vision error: {e}")
-            return {"success": False, "readable": False, "error": str(e)}
-
-    def _crop_to_pick_zone(self, frame: np.ndarray) -> tuple[np.ndarray, int, int]:
-        """Crop frame to the fixed pick zone (300x350 at center + 70px right, + 15px down).
-
-        Returns:
-            Tuple of (cropped_frame, offset_x, offset_y) where offsets map
-            cropped coordinates back to the original frame.
-        """
-        h, w = frame.shape[:2]
-        cx = w // 2 + 70
-        cy = h // 2 + 15
-        crop_w = 300
-        crop_h = 350
-
-        x1 = max(0, cx - crop_w // 2)
-        y1 = max(0, cy - crop_h // 2)
-        x2 = min(w, x1 + crop_w)
-        y2 = min(h, y1 + crop_h)
-
-        return frame[y1:y2, x1:x2], x1, y1
-
-    def _crop_to_bbox(
-        self,
-        frame: np.ndarray,
-        bbox: BoundingBox,
-        margin: float = 0.1,
-    ) -> np.ndarray:
-        """Crop frame to bounding box with margin."""
-        h, w = frame.shape[:2]
-
-        # Add margin
-        margin_x = bbox.width * margin
-        margin_y = bbox.height * margin
-
-        x1 = max(0, int(bbox.x - margin_x))
-        y1 = max(0, int(bbox.y - margin_y))
-        x2 = min(w, int(bbox.x + bbox.width + margin_x))
-        y2 = min(h, int(bbox.y + bbox.height + margin_y))
-
-        return frame[y1:y2, x1:x2]
 
     # --- Snapshot ---
 
