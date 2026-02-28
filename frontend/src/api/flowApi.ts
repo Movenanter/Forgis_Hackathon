@@ -1,21 +1,18 @@
 import { deleteJson, postJson, getJson } from "./httpClient";
 import type { Flow, SkillInfo } from "@/types";
 
-export type FlowTemplateId =
-  | "abb_test_move_flow"
-  | "abb_right_move_flow"
-  | "abb_left_move_flow"
-  | "abb_gripper_skill_test_flow";
+export interface GenerateFlowResult {
+  flow: Flow | null;
+  message: string | null;
+}
 
-export const FLOW_TEMPLATE_OPTIONS: Array<{ id: FlowTemplateId; name: string }> = [
-  { id: "abb_test_move_flow", name: "ABB Joint + Linear Both Arms" },
-  { id: "abb_right_move_flow", name: "ABB Right Arm Joint + Linear" },
-  { id: "abb_left_move_flow", name: "ABB Left Arm Joint + Linear" },
-  { id: "abb_gripper_skill_test_flow", name: "ABB Gripper Skills Test" },
-];
-
-export async function generateFlow(prompt: string, flowId?: FlowTemplateId): Promise<Flow> {
-  return postJson<Flow>("/flows/generate", { prompt, flow_id: flowId });
+export async function generateFlow(prompt: string): Promise<GenerateFlowResult> {
+  const raw = await postJson<Flow & { message?: string | null }>("/flows/generate", { prompt });
+  const hasFlow = raw.nodes && raw.nodes.length > 0;
+  return {
+    flow: hasFlow ? raw : null,
+    message: raw.message ?? null,
+  };
 }
 
 export interface StartFlowOptions {

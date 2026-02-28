@@ -4,29 +4,17 @@ import { cn } from "@/lib/utils";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import type { ChatMessage } from "@/types";
 import { CHAT_TEXTAREA_MAX_HEIGHT } from "@/constants/chatConfig";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import type { FlowTemplateId } from "@/api/flowApi";
 
 interface CoderSidebarProps {
   messages: ChatMessage[];
   loading: boolean;
   onSend: (message: string) => void;
-  selectedFlowId: FlowTemplateId;
-  onFlowChoiceChange: (flowId: FlowTemplateId) => void;
 }
 
 export function CoderSidebar({
   messages,
   loading,
   onSend,
-  selectedFlowId,
-  onFlowChoiceChange,
 }: CoderSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [input, setInput] = useState("");
@@ -78,25 +66,6 @@ export function CoderSidebar({
           <h2 className="forgis-text-title font-normal uppercase text-[var(--gunmetal-50)] leading-none font-forgis-digit mb-3">
             Chat
           </h2>
-          <div className="mb-2">
-            <div className="forgis-text-detail text-[var(--gunmetal-50)] font-forgis-body mb-1">
-              Flow template
-            </div>
-            <Select
-              value={selectedFlowId}
-              onValueChange={(value) => onFlowChoiceChange(value as FlowTemplateId)}
-            >
-              <SelectTrigger className="h-8 forgis-text-detail text-[var(--gunmetal-50)]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="abb_test_move_flow">ABB Joint + Linear Both Arms</SelectItem>
-                <SelectItem value="abb_right_move_flow">ABB Right Arm Joint + Linear</SelectItem>
-                <SelectItem value="abb_left_move_flow">ABB Left Arm Joint + Linear</SelectItem>
-                <SelectItem value="abb_gripper_skill_test_flow">ABB Gripper Skills Test</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto flex flex-col gap-2 pb-2">
@@ -111,7 +80,7 @@ export function CoderSidebar({
               <div
                 key={msg.id}
                 className={cn(
-                  "max-w-[90%] px-3 py-2 rounded-lg forgis-text-body leading-snug break-words text-foreground font-forgis-body",
+                  "max-w-[90%] px-3 py-2 rounded-lg forgis-text-body leading-snug break-words whitespace-pre-wrap text-foreground font-forgis-body",
                   msg.role === "user"
                     ? "self-end rounded-br-sm border"
                     : "self-start rounded-bl-sm"
