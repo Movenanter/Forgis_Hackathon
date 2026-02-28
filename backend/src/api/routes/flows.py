@@ -274,6 +274,19 @@ async def get_flow(flow_id: str):
     return flow
 
 
+@router.get("/{flow_id}/graph", response_model=FlowGenerateResponse)
+async def get_flow_graph(flow_id: str):
+    """Get a flow converted to frontend node/edge graph format."""
+    manager = get_manager()
+    flow = manager.get_flow(flow_id)
+    if flow is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Flow '{flow_id}' not found",
+        )
+    return convert_backend_to_frontend(flow)
+
+
 @router.post("", response_model=FlowCreateResponse)
 async def create_flow(flow: FlowSchema):
     """Create or update a flow."""

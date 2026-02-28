@@ -18,6 +18,7 @@ import type {
 
 export function useFlowExecution(
   flow: Flow | null,
+  executionFlowId?: string,
 ) {
   const [flowStatus, setFlowStatus] = useState<FlowExecStatus>("idle");
   const [nodeStates, setNodeStates] = useState<Record<string, NodeExecState>>({});
@@ -227,8 +228,8 @@ export function useFlowExecution(
     setFinishing(false);
 
     await connectWebSocket();
-    await apiStartFlow(flow);
-  }, [flow, connectWebSocket]);
+    await apiStartFlow(flow, executionFlowId);
+  }, [flow, connectWebSocket, executionFlowId]);
 
   const pauseFlow = useCallback(async () => {
     try {

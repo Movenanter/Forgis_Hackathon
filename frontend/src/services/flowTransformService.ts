@@ -21,6 +21,7 @@ export type ExecNodeData = {
   onSelectStep?: (nodeId: string, step: FlowStep) => void;
   onDeleteNode?: (nodeId: string) => void;
   onRenameNode?: (nodeId: string, label: string) => void;
+  triggerRename?: boolean;
   [key: string]: unknown;
 };
 

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ReactFlow,
   useNodesState,
@@ -6,6 +6,7 @@ import {
   Background,
   BackgroundVariant,
   type Edge,
+  type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Plus } from "lucide-react";
@@ -13,6 +14,7 @@ import { ContentPanel } from "@/components/layout/ContentPanel";
 import { FlowControls } from "./FlowControls";
 import { FlowAutoFit } from "./FlowAutoFit";
 import { FlowAutoFollow } from "./FlowAutoFollow";
+import { NodeContextMenu } from "./NodeContextMenu";
 import { nodeTypes } from "./ExecutionNode";
 import type {
   Flow as FlowType,
@@ -26,6 +28,12 @@ import {
   updateEdgeStyles,
   type ExecNode,
 } from "@/services/flowTransformService";
+
+interface ContextMenuState {
+  nodeId: string;
+  x: number;
+  y: number;
+}
 
 interface FlowCanvasProps {
   flow: FlowType | null;
@@ -41,6 +49,7 @@ interface FlowCanvasProps {
   onDeleteNode?: (nodeId: string) => void;
   onRenameNode?: (nodeId: string, label: string) => void;
   onAddNode?: () => void;
+  onDropSkill?: (skill: string, executor: string) => void;
 }
 
 export function FlowCanvas({
@@ -57,9 +66,12 @@ export function FlowCanvas({
   onDeleteNode,
   onRenameNode,
   onAddNode,
+  onDropSkill,
 }: FlowCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ExecNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
 
   // Sync flow data → React Flow state (only when flow changes)
   useEffect(() => {
@@ -89,6 +101,51 @@ export function FlowCanvas({
     setEdges(toReactFlowEdges(flow));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow]);
+
+  // Trigger inline rename via context menu
+  useEffect(() => {
+    if (!renamingNodeId) return;
+    setNodes((nds) =>
+      nds.map((n) =>
+        n.id === renamingNodeId
+          ? { ...n, data: { ...n.data, triggerRename: true } }
+          : n,
+      ),
+    );
+    setRenamingNodeId(null);
+  }, [renamingNodeId, setNodes]);
+
+  const onDragOver = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes("application/forgis-skill")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    }
+  }, []);
+
+  const onDrop = useCallback(
+    (e: React.DragEvent) => {
+      const raw = e.dataTransfer.getData("application/forgis-skill");
+      if (!raw || !onDropSkill) return;
+      e.preventDefault();
+      try {
+        const { skill, executor_type } = JSON.parse(raw) as { skill: string; executor_type: string };
+        onDropSkill(skill, executor_type);
+      } catch {
+        /* malformed payload – ignore */
+      }
+    },
+    [onDropSkill],
+  );
+
+  const onNodeContextMenu: NodeMouseHandler<ExecNode> = useCallback(
+    (event, node) => {
+      if (node.data.nodeType === "start" || node.data.nodeType === "end") return;
+      if (flowStatus !== "idle") return;
+      event.preventDefault();
+      setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
+    },
+    [flowStatus],
+  );
 
   // Update execution state on nodes + edge styling
   useEffect(() => {
@@ -136,12 +193,18 @@ export function FlowCanvas({
         ) : undefined
       }
     >
-      <div className="relative w-full h-full">
+      <div
+        className="relative w-full h-full"
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+      >
         <ReactFlow
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
+          onNodeContextMenu={onNodeContextMenu}
+          onPaneClick={() => setContextMenu(null)}
           nodeTypes={nodeTypes}
           defaultEdgeOptions={{ type: "smoothstep" }}
           fitView
@@ -159,6 +222,16 @@ export function FlowCanvas({
           <FlowAutoFit flowId={flow?.id} />
           <FlowAutoFollow nodeStates={nodeStates} flowStatus={flowStatus} />
         </ReactFlow>
+
+        {contextMenu && (
+          <NodeContextMenu
+            nodeId={contextMenu.nodeId}
+            position={{ x: contextMenu.x, y: contextMenu.y }}
+            onRename={(id) => setRenamingNodeId(id)}
+            onDelete={(id) => onDeleteNode?.(id)}
+            onClose={() => setContextMenu(null)}
+          />
+        )}
       </div>
     </ContentPanel>
   );

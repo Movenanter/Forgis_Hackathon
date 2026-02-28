@@ -2,6 +2,8 @@ import { useState } from "react";
 import { TopBar } from "@/components/layout/Topbar";
 import { CoderSidebar } from "@/components/chat/CoderSidebar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
+import { FlowPicker } from "@/components/flow/FlowPicker";
+import { SkillPalette } from "@/components/flow/SkillPalette";
 import { DevicesSidebar } from "@/components/devices/DevicesSidebar";
 import {
   Breadcrumb,
@@ -23,12 +25,21 @@ export function RobotControlPage() {
     sendMessage,
     updateStepParams,
     addNode,
+    addSkillNode,
     deleteNode,
     renameNode,
     selectedFlowId,
+    selectedTemplateId,
+    selectedFlowSource,
+    flowLibrary,
+    loadFlow,
+    createTemporaryFlow,
+    saveCurrentFlow,
+    deleteSavedFlow,
+    executionFlowId,
     setSelectedFlowId,
   } = useFlowGeneration();
-  const { flowStatus, nodeStates, finishing, startFlow, pauseFlow, resumeFlow, finishFlow, resetFlow } = useFlowExecution(flow);
+  const { flowStatus, nodeStates, finishing, startFlow, pauseFlow, resumeFlow, finishFlow, resetFlow } = useFlowExecution(flow, executionFlowId);
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);
   const [nodeCreatorOpen, setNodeCreatorOpen] = useState(false);
@@ -79,9 +90,37 @@ export function RobotControlPage() {
           onAddNode={addNode}
         />
 
-        {/* Main content area - Flow canvas always visible */}
-        <div className="flex flex-1 min-h-0 overflow-hidden p-5 bg-[var(--panel)]">
-          <div className="flex-1 min-h-0 min-w-0">
+        {/* Main content area - Flow canvas + skill palette stacked */}
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-[var(--panel)]">
+          <FlowPicker
+            items={flowLibrary}
+            selectedFlowId={selectedFlowId}
+            selectedFlowSource={selectedFlowSource}
+            running={flowStatus !== "idle"}
+            onSelect={(flowId, source) => {
+              if (
+                selectedFlowSource === "temporary" &&
+                (flowId !== selectedFlowId || source !== selectedFlowSource) &&
+                !window.confirm("Discard current unsaved temporary flow changes?")
+              ) {
+                return;
+              }
+              setSelectedStep(null);
+              void loadFlow(flowId, source);
+            }}
+            onCreateTemporary={createTemporaryFlow}
+            onSaveCurrent={() => {
+              const proposed = flow?.name?.replace(/\s+\(Temporary\)$/i, "") || "custom_flow";
+              const name = window.prompt("Save flow as", proposed);
+              if (!name) return;
+              void saveCurrentFlow(name);
+            }}
+            onDeleteSaved={(flowId) => {
+              if (!window.confirm(`Delete saved flow \"${flowId}\"?`)) return;
+              void deleteSavedFlow(flowId);
+            }}
+          />
+          <div className="flex-1 min-h-0 min-w-0 p-5 pb-0">
             <FlowCanvas
               flow={flow}
               flowStatus={flowStatus}
@@ -102,8 +141,10 @@ export function RobotControlPage() {
                 setSelectedStep(null);
                 setNodeCreatorOpen(true);
               }}
+              onDropSkill={addSkillNode}
             />
           </div>
+          <SkillPalette />
         </div>
 
         {/* Right sidebar - Coder (hidden while flow is active) */}
@@ -112,7 +153,7 @@ export function RobotControlPage() {
             messages={messages}
             loading={loading}
             onSend={sendMessage}
-            selectedFlowId={selectedFlowId}
+            selectedFlowId={selectedTemplateId}
             onFlowChoiceChange={setSelectedFlowId}
           />
         )}
