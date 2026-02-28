@@ -41,7 +41,6 @@ export function RobotControlPage() {
     removeEdgeFromFlow,
     validateForExecutionOrSave,
     selectedFlowId,
-    selectedTemplateId,
     selectedFlowSource,
     flowLibrary,
     loadFlow,
@@ -236,8 +235,6 @@ export function RobotControlPage() {
             messages={messages}
             loading={loading}
             onSend={sendMessage}
-            selectedFlowId={selectedTemplateId}
-            onFlowChoiceChange={setSelectedFlowId}
           />
         )}
       </div>

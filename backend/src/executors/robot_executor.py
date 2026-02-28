@@ -30,17 +30,19 @@ class RobotExecutor(Executor):
     async def initialize(self) -> None:
         """Wait for robot connection and set TCP."""
         logger.info("RobotExecutor initializing...")
-        timeout = 10.0
+        timeout = 6.0
         elapsed = 0.0
-        while self._robot.get_joint_positions() is None and elapsed < timeout:
-            await asyncio.sleep(0.1)
-            elapsed += 0.1
-        if self._robot.get_joint_positions() is None:
-            logger.warning("Robot joint positions not available after timeout")
-        else:
-            # Set TCP offset once connected
-            self._robot.set_tcp()
-            logger.info("RobotExecutor ready (TCP configured)")
+        while elapsed < timeout:
+            try:
+                if self._robot.get_joint_positions() is not None:
+                    self._robot.set_tcp()
+                    logger.info("RobotExecutor ready (TCP configured)")
+                    return
+            except Exception:
+                pass
+            await asyncio.sleep(3.0)
+            elapsed += 3.0
+        logger.warning("Robot joint positions not available after timeout — continuing without robot")
 
     async def shutdown(self) -> None:
         """No cleanup needed - RobotNode lifecycle managed elsewhere."""

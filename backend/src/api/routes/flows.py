@@ -67,7 +67,6 @@ class FlowGenerateRequest(BaseModel):
     """Request for generating a flow from prompt."""
 
     prompt: str
-    flow_id: Optional[str] = None
 
 
 class FlowStep(BaseModel):
@@ -101,13 +100,17 @@ class FlowEdge(BaseModel):
 
 
 class FlowGenerateResponse(BaseModel):
-    """Response with frontend-compatible flow format."""
+    """Response with frontend-compatible flow format.
 
-    id: str
-    name: str
+    When the LLM returns a clarification question instead of a flow,
+    ``message`` is set and ``nodes`` / ``edges`` are empty.
+    """
+
+    id: str = ""
+    name: str = ""
     loop: bool = False
-    nodes: list[FlowNode]
-    edges: list[FlowEdge]
+    nodes: list[FlowNode] = Field(default_factory=list)
+    edges: list[FlowEdge] = Field(default_factory=list)
     active_start_node_id: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("active_start_node_id", "activeStartNodeId"),
@@ -117,6 +120,10 @@ class FlowGenerateResponse(BaseModel):
         default=None,
         validation_alias=AliasChoices("active_end_node_id", "activeEndNodeId"),
         serialization_alias="activeEndNodeId",
+    )
+    message: Optional[str] = Field(
+        default=None,
+        description="Clarification question or error from the LLM planner (no flow generated)",
     )
 
 
@@ -421,11 +428,6 @@ async def start_flow(flow_id: str, request: Optional[FlowStartRequest] = None):
     manager = get_manager()
     if request and request.flow:
         base_flow = manager.get_flow(flow_id)
-        if base_flow is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Flow '{flow_id}' not found",
-            )
         frontend_first_skill = _extract_first_skill_from_frontend(request.flow)
         if request.flow.id and request.flow.id != flow_id:
             logger.warning(
@@ -439,8 +441,8 @@ async def start_flow(flow_id: str, request: Optional[FlowStartRequest] = None):
             runtime_flow = convert_frontend_to_backend(
                 request.flow,
                 flow_id=flow_id,
-                fallback_name=base_flow.name,
-                fallback_variables=base_flow.variables,
+                fallback_name=base_flow.name if base_flow else request.flow.name or flow_id,
+                fallback_variables=base_flow.variables if base_flow else {},
             )
         except Exception as e:
             raise HTTPException(
@@ -555,44 +557,23 @@ async def resume_flow():
     return FlowResumeResponse(success=True, message=message)
 
 
-# Default flow loaded when no AI generation is implemented.
-# Hackathon challenge: replace this endpoint with real LLM-based flow generation.
-_DEFAULT_FLOW_ID = "abb_test_move_flow"
-_AVAILABLE_GENERATED_FLOWS = {
-    "abb_test_move_flow",
-    "abb_right_move_flow",
-    "abb_left_move_flow",
-    "abb_gripper_skill_test_flow",
-}
-
-
 @router.post("/generate", response_model=FlowGenerateResponse)
 async def generate_flow(request: FlowGenerateRequest):
-    """
-    Load and return the default flow definition.
+    """Generate a flow from a natural language prompt using the LLM planner."""
+    from llm.planner import plan
 
-    TODO (hackathon): Implement AI-based flow generation from the natural
-    language prompt in `request.prompt`. The response must conform to
-    FlowGenerateResponse (nodes + edges in frontend format).
-    """
-    logger.debug("generate_flow called with prompt: %r", request.prompt)
-    manager = get_manager()
+    logger.info("generate_flow called with prompt: %r", request.prompt)
 
-    selected_flow_id = request.flow_id or _DEFAULT_FLOW_ID
-    if selected_flow_id not in _AVAILABLE_GENERATED_FLOWS:
+    try:
+        result = await plan(request.prompt)
+    except Exception as exc:
+        logger.exception("LLM planner error")
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Unsupported flow_id '{selected_flow_id}'. "
-                f"Supported values: {sorted(_AVAILABLE_GENERATED_FLOWS)}"
-            ),
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM planner failed: {exc}",
         )
 
-    flow = manager.get_flow(selected_flow_id)
-    if flow is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Flow '{selected_flow_id}' not found",
-        )
+    if isinstance(result, str):
+        return FlowGenerateResponse(message=result)
 
-    return convert_backend_to_frontend(flow)
+    return convert_backend_to_frontend(result)
