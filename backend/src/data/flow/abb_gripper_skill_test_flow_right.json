@@ -1,0 +1,123 @@
+{
+  "id": "abb_gripper_skill_test_flow_right",
+  "name": "ABB Gripper Skill Test Flow Right",
+  "initial_state": "test_right_gripper",
+  "loop": false,
+  "variables": {},
+  "states": [
+    {
+      "name": "test_right_gripper",
+      "steps": [
+        {
+          "id": "r_gripper_init",
+          "skill": "gripper_init",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
+            "max_speed": 10,
+            "hold_force": 10,
+            "stop_before": false
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 30000
+        },
+        {
+          "id": "r_open",
+          "skill": "gripper_move_to",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
+            "position": 20,
+            "stop_before": false
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 30000
+        },
+        {
+          "id": "r_grip",
+          "skill": "gripper_grip_in",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
+            "hold_force": 5,
+            "stop_before": false
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 30000
+        },
+        {
+          "id": "r_grip_out",
+          "skill": "gripper_grip_out",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
+            "stop_before": false
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 30000
+        },
+        {
+          "id": "r_release",
+          "skill": "gripper_move_to",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
+            "position": 15,
+            "stop_before": false
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 30000
+        },
+        {
+          "id": "r_reset_close",
+          "skill": "gripper_move_to",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R",
+            "position": 10,
+            "stop_before": false
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 30000
+        }
+      ]
+    }
+  ],
+  "transitions": []
+}

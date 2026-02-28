@@ -517,6 +517,28 @@ class RobotExecutor(Executor):
             },
         )
 
+    async def gripper_grip_out(
+        self,
+        *,
+        task_name: str = "T_ROB_R",
+        module_name: str = "MyModule",
+        proc_name: str = "my_proc",
+        stop_before: bool = True,
+        unload_after: bool = False,
+    ) -> tuple[bool, dict]:
+        """Execute ABB g_GripOut command via generated RAPID."""
+        return await self._execute_gripper_with_fallback(
+            command_name="g_GripOut",
+            node_method_name="gripper_grip_out",
+            task_name=task_name,
+            module_name=module_name,
+            proc_name=proc_name,
+            proc_base="g_grip_out_proc",
+            stop_before=stop_before,
+            unload_after=unload_after,
+            command_kwargs={},
+        )
+
     def get_joint_positions_deg(self) -> Optional[list[float]]:
         """Get current joint positions in degrees."""
         return self._robot.get_joint_positions_deg()

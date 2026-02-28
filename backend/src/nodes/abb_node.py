@@ -350,45 +350,69 @@ class ABBNode(Node):
         cmd_label = command_name or "rapid_command"
         self._last_rapid_error = None
         start_ts = time.monotonic()
-        try:
-            logger.info(
-                f"[ABB_SKILL] Running {cmd_label} "
-                f"(task={task_name}, module={module_name}, proc={proc_name}, "
-                f"stop_before={stop_before}, unload_after={unload_after})"
-            )
-            with self._open_rws() as rws:
-                if stop_before:
-                    rws.rapid_stop_execution()
-                ok = rws.execute_rapid_program(
-                    program,
-                    module_name=module_name,
-                    proc_name=proc_name,
-                    unload_after=unload_after,
-                    task_name=task_name,
+        max_attempts = 2
+        retry_backoff_s = 0.3
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                logger.info(
+                    f"[ABB_SKILL] Running {cmd_label} "
+                    f"(attempt={attempt}/{max_attempts}, task={task_name}, module={module_name}, proc={proc_name}, "
+                    f"stop_before={stop_before}, unload_after={unload_after})"
                 )
-            if not ok:
+                with self._open_rws() as rws:
+                    if stop_before:
+                        rws.rapid_stop_execution()
+                    ok = rws.execute_rapid_program(
+                        program,
+                        module_name=module_name,
+                        proc_name=proc_name,
+                        unload_after=unload_after,
+                        task_name=task_name,
+                    )
+                if ok:
+                    logger.info(
+                        "[ABB_SKILL] RAPID execution succeeded "
+                        f"(task={task_name}, module={module_name}, proc={proc_name}, "
+                        f"attempt={attempt}/{max_attempts}, elapsed={time.monotonic() - start_ts:.2f}s)"
+                    )
+                    return True
+
                 self._refresh_state_snapshot(force=True)
-                self._last_rapid_error = (
+                error_message = (
                     f"{cmd_label} execution returned False for "
                     f"task={task_name}, module={module_name}, proc={proc_name}; "
                     f"controller_state={self._controller_state}, op_mode={self._operation_mode}, "
                     f"rapid_running={self._rapid_running}"
                 )
-                logger.error(f"[ABB_SKILL] {self._last_rapid_error}")
-                return False
-            logger.info(
-                "[ABB_SKILL] RAPID execution succeeded "
-                f"(task={task_name}, module={module_name}, proc={proc_name}, "
-                f"elapsed={time.monotonic() - start_ts:.2f}s)"
-            )
-            return True
-        except Exception as e:
-            self._last_rapid_error = (
-                f"{cmd_label} failed for task={task_name}, module={module_name}, "
-                f"proc={proc_name}: {e}"
-            )
+            except Exception as e:
+                self._refresh_state_snapshot(force=True)
+                error_message = (
+                    f"{cmd_label} failed for task={task_name}, module={module_name}, "
+                    f"proc={proc_name}: {e}"
+                )
+
+            if attempt < max_attempts and self._should_retry_rapid_start(error_message):
+                logger.warning(
+                    f"[ABB_SKILL] {error_message}; retrying in {retry_backoff_s:.2f}s "
+                    f"({attempt + 1}/{max_attempts})"
+                )
+                time.sleep(retry_backoff_s)
+                continue
+
+            self._last_rapid_error = error_message
             logger.error(f"[ABB_SKILL] {self._last_rapid_error}")
             return False
+
+        return False
+
+    def _should_retry_rapid_start(self, error_message: str) -> bool:
+        text = (error_message or "").lower()
+        if "timed out on rapid_start_execution" in text:
+            return True
+        if "execution returned false" in text and "rapid_running=false" in text:
+            return True
+        return False
 
     def get_last_rapid_error(self) -> Optional[str]:
         return self._last_rapid_error
@@ -544,6 +568,30 @@ class ABBNode(Node):
             module_name=module_name,
             proc_name=proc_name,
             command_name="g_GripIn",
+            stop_before=stop_before,
+            unload_after=unload_after,
+        )
+
+    def gripper_grip_out(
+        self,
+        task_name: str = "T_ROB_R",
+        module_name: str = RAPID_MODULE_NAME,
+        proc_name: str = RAPID_PROC_NAME,
+        stop_before: bool = True,
+        unload_after: bool = False,
+    ) -> bool:
+        command = "g_GripOut;"
+        program = self._build_single_command_program(
+            command_line=command,
+            module_name=module_name,
+            proc_name=proc_name,
+        )
+        return self._run_rapid_program(
+            program=program,
+            task_name=task_name,
+            module_name=module_name,
+            proc_name=proc_name,
+            command_name="g_GripOut",
             stop_before=stop_before,
             unload_after=unload_after,
         )

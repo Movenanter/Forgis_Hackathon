@@ -1,6 +1,8 @@
 """FastAPI application factory."""
 
+import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -40,6 +42,16 @@ def create_app(
     Returns:
         Configured FastAPI application.
     """
+    reset_do4_on_connect = os.environ.get("ABB_RESET_DO4_ON_WS_CONNECT", "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+    try:
+        reset_do4_delay_s = max(0.0, float(os.environ.get("ABB_RESET_DO4_DELAY_SEC", "0.25")))
+    except ValueError:
+        reset_do4_delay_s = 0.25
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -80,13 +92,22 @@ def create_app(
         """WebSocket endpoint for real-time flow telemetry."""
         await ws_manager.connect(websocket)
 
-        # Reset conveyor IO on frontend connect to prevent stale trigger
-        if io_robot_executor and io_robot_executor.is_ready():
+        async def _reset_conveyor_do4_best_effort() -> None:
+            if reset_do4_delay_s > 0:
+                await asyncio.sleep(reset_do4_delay_s)
+            if not io_robot_executor or not io_robot_executor.is_ready():
+                return
             try:
                 await io_robot_executor.set_digital_output(4, False)
                 logger.info("Reset conveyor DO[4] to False on client connect")
             except Exception as e:
                 logger.warning(f"Failed to reset DO[4] on connect: {e}")
+
+        # Reset conveyor IO on frontend connect in background to avoid blocking startup.
+        if reset_do4_on_connect:
+            asyncio.create_task(_reset_conveyor_do4_best_effort())
+        else:
+            logger.info("Skipping DO[4] reset on connect (ABB_RESET_DO4_ON_WS_CONNECT disabled)")
 
         try:
             while True:

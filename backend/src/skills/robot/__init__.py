@@ -8,6 +8,7 @@ from .execute_test_move import TestSkill
 from .gripper_init import GripperInitSkill
 from .gripper_move_to import GripperMoveToSkill
 from .gripper_grip_in import GripperGripInSkill
+from .gripper_grip_out import GripperGripOutSkill
 
 __all__ = [
     "MoveJointSkill",
@@ -18,4 +19,5 @@ __all__ = [
     "GripperInitSkill",
     "GripperMoveToSkill",
     "GripperGripInSkill",
+    "GripperGripOutSkill",
 ]
