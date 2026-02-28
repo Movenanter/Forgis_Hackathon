@@ -31,3 +31,17 @@ export async function getJson<T>(path: string): Promise<T> {
 
   return response.json() as Promise<T>;
 }
+
+export async function deleteJson<T>(path: string): Promise<T> {
+  const response = await fetch(apiUrl(path), {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: response.statusText }));
+    throw new Error(error.detail || `Request failed: ${response.statusText}`);
+  }
+
+  const text = await response.text();
+  return text ? (JSON.parse(text) as T) : (undefined as T);
+}

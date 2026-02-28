@@ -33,6 +33,14 @@ export interface Flow {
   edges: FlowEdge[];
 }
 
+export type FlowSource = "template" | "temporary" | "saved";
+
+export interface FlowListItem {
+  id: string;
+  name: string;
+  source: FlowSource;
+}
+
 // ── Chat types ──────────────────────────────────────────────
 
 export interface ChatMessage {
@@ -61,6 +69,15 @@ export interface Device {
 export interface SelectedStep {
   nodeId: string;
   step: FlowStep;
+}
+
+// ── Skill metadata (from backend /api/skills) ──────────────
+
+export interface SkillInfo {
+  name: string;
+  executor_type: string;
+  description: string;
+  params_schema: Record<string, unknown>;
 }
 
 // ── Node creator (UI-only) ──────────────────────────────────

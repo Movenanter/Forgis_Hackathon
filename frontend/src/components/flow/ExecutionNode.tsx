@@ -22,6 +22,12 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
       inputRef.current?.select();
     }
   }, [editing, label]);
+
+  useEffect(() => {
+    if (data.triggerRename && !editing) {
+      setEditing(true);
+    }
+  }, [data.triggerRename, editing]);
   const status = (execState?.status ?? "idle") as NodeExecStatus;
   const borderColor = getNodeBorderColor(status, flowStatus);
   const opacity = getNodeOpacity(status, flowStatus);
