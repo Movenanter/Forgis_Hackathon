@@ -52,7 +52,9 @@ class WorkspaceRegistry:
                 f"Available: {list(poses.keys())}"
             )
         pose = poses[pose_name]
-        arm = loc.get("arm", "T_ROB_R")
+        if "arm" not in loc:
+            raise KeyError(f"Location '{location_name}' is missing required 'arm' field (T_ROB_L or T_ROB_R)")
+        arm = loc["arm"]
 
         if pose["motion_type"] == "linear":
             params = {
