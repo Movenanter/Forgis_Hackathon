@@ -630,7 +630,8 @@ export function useFlowGeneration() {
   const addNode = useCallback(
     (creator: NodeCreatorState) => {
       const executor = EXECUTOR_MAP[creator.nodeType ?? ""] ?? "robot";
-      const skill = creator.task ?? "motion";
+      const skill = creator.task?.trim();
+      if (!skill) return;
       mutateFlow((prev) => insertStateBeforeEnd(prev, creator.label, skill, executor, {}, !!prev.manualLayout));
     },
     [mutateFlow],

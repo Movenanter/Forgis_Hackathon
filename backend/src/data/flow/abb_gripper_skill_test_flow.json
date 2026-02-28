@@ -16,7 +16,7 @@
             "task_name": "T_ROB_R",
             "max_speed": 10,
             "hold_force": 10,
-            "stop_before": false
+            "stop_before": true
           },
           "timeout_ms": 60000
         },
@@ -87,7 +87,7 @@
             "task_name": "T_ROB_L",
             "max_speed": 10,
             "hold_force": 10,
-            "stop_before": false
+            "stop_before": true
           },
           "timeout_ms": 60000
         },

@@ -92,6 +92,7 @@ export function DevicesSidebar({
             open={!!nodeCreatorOpen}
             onClose={() => onCloseNodeCreator?.()}
             onAdd={onAddNode}
+            skills={skills}
           />
 
           {/* Parameter editor (inline) */}

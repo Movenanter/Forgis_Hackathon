@@ -17,9 +17,9 @@ export const NODE_TYPES = [
 ] as const;
 
 export const TASKS = [
-  { value: "motion", label: "Motion" },
-  { value: "io", label: "I/O" },
-  { value: "monitoring", label: "Monitoring" },
+  { value: "move_joint", label: "Move Joint" },
+  { value: "set_digital_output", label: "Set Digital Output" },
+  { value: "test_skill", label: "Test Skill" },
 ] as const;
 
 export const EMPTY_CREATOR: NodeCreatorState = { nodeType: null, task: null, label: "" };
