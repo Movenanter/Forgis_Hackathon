@@ -5,7 +5,10 @@ import {
   useEdgesState,
   Background,
   BackgroundVariant,
+  addEdge,
+  type Connection,
   type Edge,
+  type EdgeChange,
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -47,9 +50,14 @@ interface FlowCanvasProps {
   onReset: () => void;
   onSelectStep?: (nodeId: string, step: FlowStep) => void;
   onDeleteNode?: (nodeId: string) => void;
+  onDuplicateNode?: (nodeId: string) => void;
   onRenameNode?: (nodeId: string, label: string) => void;
   onAddNode?: () => void;
-  onDropSkill?: (skill: string, executor: string) => void;
+  onDropSkill?: (skill: string, executor: string, targetNodeId?: string) => void;
+  onDropBoundary?: (boundaryType: "start" | "end") => void;
+  onMoveStep?: (sourceNodeId: string, targetNodeId: string, stepId: string, targetIndex?: number) => void;
+  onConnectNodes?: (source: string, target: string) => void;
+  onRemoveEdge?: (edgeId: string) => void;
 }
 
 export function FlowCanvas({
@@ -64,9 +72,14 @@ export function FlowCanvas({
   onReset,
   onSelectStep,
   onDeleteNode,
+  onDuplicateNode,
   onRenameNode,
   onAddNode,
   onDropSkill,
+  onDropBoundary,
+  onMoveStep,
+  onConnectNodes,
+  onRemoveEdge,
 }: FlowCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ExecNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -97,7 +110,18 @@ export function FlowCanvas({
       return;
     }
 
-    setNodes(toReactFlowNodes(flow, nodeStates, flowStatus, onSelectStep, onDeleteNode, onRenameNode));
+    setNodes(
+      toReactFlowNodes(
+        flow,
+        nodeStates,
+        flowStatus,
+        onSelectStep,
+        onDeleteNode,
+        onRenameNode,
+        (nodeId, skill, executor) => onDropSkill?.(skill, executor, nodeId),
+        onMoveStep,
+      ),
+    );
     setEdges(toReactFlowEdges(flow));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow]);
@@ -116,7 +140,10 @@ export function FlowCanvas({
   }, [renamingNodeId, setNodes]);
 
   const onDragOver = useCallback((e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes("application/forgis-skill")) {
+    if (
+      e.dataTransfer.types.includes("application/forgis-skill") ||
+      e.dataTransfer.types.includes("application/forgis-block")
+    ) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
     }
@@ -124,22 +151,32 @@ export function FlowCanvas({
 
   const onDrop = useCallback(
     (e: React.DragEvent) => {
-      const raw = e.dataTransfer.getData("application/forgis-skill");
-      if (!raw || !onDropSkill) return;
+      const raw =
+        e.dataTransfer.getData("application/forgis-block") ||
+        e.dataTransfer.getData("application/forgis-skill");
+      if (!raw) return;
       e.preventDefault();
       try {
-        const { skill, executor_type } = JSON.parse(raw) as { skill: string; executor_type: string };
+        const { skill, executor_type, block_type } = JSON.parse(raw) as {
+          skill?: string;
+          executor_type?: string;
+          block_type?: "start" | "end";
+        };
+        if (block_type === "start" || block_type === "end") {
+          onDropBoundary?.(block_type);
+          return;
+        }
+        if (!onDropSkill || !skill || !executor_type) return;
         onDropSkill(skill, executor_type);
       } catch {
         /* malformed payload – ignore */
       }
     },
-    [onDropSkill],
+    [onDropBoundary, onDropSkill],
   );
 
   const onNodeContextMenu: NodeMouseHandler<ExecNode> = useCallback(
     (event, node) => {
-      if (node.data.nodeType === "start" || node.data.nodeType === "end") return;
       if (flowStatus !== "idle") return;
       event.preventDefault();
       setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
@@ -161,6 +198,37 @@ export function FlowCanvas({
     );
     setEdges((eds) => updateEdgeStyles(eds, nodeStates, flowStatus));
   }, [nodeStates, flowStatus, setNodes, setEdges]);
+
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange<Edge>[]) => {
+      onEdgesChange(changes);
+      if (!onRemoveEdge) return;
+      changes.forEach((change) => {
+        if (change.type === "remove") {
+          onRemoveEdge(change.id);
+        }
+      });
+    },
+    [onEdgesChange, onRemoveEdge],
+  );
+
+  const handleConnect = useCallback(
+    (connection: Connection) => {
+      if (!connection.source || !connection.target) return;
+      setEdges((eds) =>
+        addEdge(
+          {
+            ...connection,
+            id: `edge_${connection.source}_${connection.target}_${crypto.randomUUID().slice(0, 6)}`,
+            type: "smoothstep",
+          },
+          eds,
+        ),
+      );
+      onConnectNodes?.(connection.source, connection.target);
+    },
+    [onConnectNodes, setEdges],
+  );
 
   return (
     <ContentPanel
@@ -202,7 +270,8 @@ export function FlowCanvas({
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
+          onEdgesChange={handleEdgesChange}
+          onConnect={handleConnect}
           onNodeContextMenu={onNodeContextMenu}
           onPaneClick={() => setContextMenu(null)}
           nodeTypes={nodeTypes}
@@ -228,6 +297,7 @@ export function FlowCanvas({
             nodeId={contextMenu.nodeId}
             position={{ x: contextMenu.x, y: contextMenu.y }}
             onRename={(id) => setRenamingNodeId(id)}
+            onDuplicate={(id) => onDuplicateNode?.(id)}
             onDelete={(id) => onDeleteNode?.(id)}
             onClose={() => setContextMenu(null)}
           />

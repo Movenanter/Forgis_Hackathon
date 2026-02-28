@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -7,15 +8,334 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { SelectedStep } from "@/types";
+import { useEffect, useMemo, useState } from "react";
+import { collectDefaultParams, getDefaultValue, resolveSchemaType } from "@/services/skillSchemaService";
+import type { JsonSchema, SelectedStep, SkillInfo, StepIdentityChangeHandler } from "@/types";
 
 interface ParameterEditorProps {
   selectedStep: SelectedStep;
+  skillInfo?: SkillInfo;
+  skills?: SkillInfo[];
   onDeselectStep?: () => void;
-  onParamChange?: (nodeId: string, stepId: string, key: string, value: unknown) => void;
+  onParamsChange?: (nodeId: string, stepId: string, params: Record<string, unknown>) => void;
+  onStepIdentityChange?: StepIdentityChangeHandler;
 }
 
-export function ParameterEditor({ selectedStep, onDeselectStep, onParamChange }: ParameterEditorProps) {
+function createInitialValue(schema?: JsonSchema): unknown {
+  const defaultValue = getDefaultValue(schema);
+  if (defaultValue !== undefined) return defaultValue;
+
+  const type = resolveSchemaType(schema);
+  if (type === "boolean") return false;
+  if (type === "number" || type === "integer") return 0;
+  if (type === "array") return [];
+  if (type === "object") return {};
+  return "";
+}
+
+function renderFieldLabel(key: string, schema?: JsonSchema): string {
+  return schema?.title || key;
+}
+
+export function ParameterEditor({
+  selectedStep,
+  skillInfo,
+  skills,
+  onDeselectStep,
+  onParamsChange,
+  onStepIdentityChange,
+}: ParameterEditorProps) {
+  const skillsByName = useMemo(
+    () => Object.fromEntries((skills ?? []).map((entry) => [entry.name, entry])),
+    [skills],
+  );
+  const currentSkillInfo = skillsByName[selectedStep.step.skill] ?? skillInfo;
+  const schema = currentSkillInfo?.params_schema;
+  const properties = schema?.properties ?? {};
+  const requiredSet = useMemo(() => new Set(schema?.required ?? []), [schema]);
+  const skillOptions = useMemo(() => {
+    const names = (skills ?? []).map((entry) => entry.name);
+    if (!names.includes(selectedStep.step.skill)) {
+      names.unshift(selectedStep.step.skill);
+    }
+    return names;
+  }, [skills, selectedStep.step.skill]);
+  const executorOptions = useMemo(() => {
+    const executors = new Set((skills ?? []).map((entry) => entry.executor_type));
+    executors.add(selectedStep.step.executor);
+    return [...executors];
+  }, [skills, selectedStep.step.executor]);
+  const [numericDrafts, setNumericDrafts] = useState<Record<string, string>>({});
+  const [optionalKeyToAdd, setOptionalKeyToAdd] = useState<string>("");
+
+  useEffect(() => {
+    setNumericDrafts({});
+    setOptionalKeyToAdd("");
+  }, [selectedStep.nodeId, selectedStep.step.id]);
+
+  const mergedParams = useMemo(() => {
+    const defaults = collectDefaultParams(schema);
+    return {
+      ...defaults,
+      ...(selectedStep.step.params ?? {}),
+    };
+  }, [schema, selectedStep.step.params]);
+
+  const activeKeys = useMemo(() => {
+    const currentKeys = new Set(Object.keys(mergedParams));
+    for (const key of requiredSet) currentKeys.add(key);
+    return [...currentKeys];
+  }, [mergedParams, requiredSet]);
+
+  const optionalKeys = useMemo(
+    () =>
+      Object.keys(properties).filter(
+        (key) =>
+          !requiredSet.has(key) &&
+          !Object.prototype.hasOwnProperty.call(mergedParams, key),
+      ),
+    [mergedParams, properties, requiredSet],
+  );
+
+  const updateParam = (key: string, value: unknown) => {
+    const next = {
+      ...(selectedStep.step.params ?? {}),
+    };
+
+    if (value === undefined) {
+      delete next[key];
+    } else {
+      next[key] = value;
+    }
+
+    onParamsChange?.(selectedStep.nodeId, selectedStep.step.id, next);
+  };
+
+  const mergeParamsForSkill = (nextSkill: string): Record<string, unknown> => {
+    const nextSkillInfo = skillsByName[nextSkill];
+    const nextDefaults = collectDefaultParams(nextSkillInfo?.params_schema);
+    const currentParams = selectedStep.step.params ?? {};
+    const nextProperties = nextSkillInfo?.params_schema?.properties;
+
+    if (!nextProperties) {
+      return { ...nextDefaults, ...currentParams };
+    }
+
+    const merged: Record<string, unknown> = { ...nextDefaults };
+    for (const [key, value] of Object.entries(currentParams)) {
+      if (Object.prototype.hasOwnProperty.call(nextProperties, key)) {
+        merged[key] = value;
+      }
+    }
+    return merged;
+  };
+
+  const handleNumberBlur = (key: string, rawValue: string, type: string) => {
+    const trimmed = rawValue.trim();
+    if (trimmed === "") {
+      setNumericDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
+
+    const parsed = type === "integer" ? Number.parseInt(trimmed, 10) : Number.parseFloat(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    updateParam(key, parsed);
+    setNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const renderField = (key: string) => {
+    const fieldSchema = properties[key];
+    const fieldType = resolveSchemaType(fieldSchema) ?? typeof mergedParams[key];
+    const fieldValue = mergedParams[key];
+
+    if (fieldSchema?.enum && fieldSchema.enum.length > 0) {
+      const enumValues = fieldSchema.enum;
+      const selectedIdx = enumValues.findIndex((option) => Object.is(option, fieldValue));
+      return (
+        <Select
+          value={selectedIdx >= 0 ? String(selectedIdx) : undefined}
+          onValueChange={(v) => {
+            const idx = Number.parseInt(v, 10);
+            if (Number.isFinite(idx) && enumValues[idx] !== undefined) {
+              updateParam(key, enumValues[idx]);
+            }
+          }}
+        >
+          <SelectTrigger className="h-7 forgis-text-detail text-[var(--gunmetal-50)]">
+            <SelectValue placeholder="Select value" />
+          </SelectTrigger>
+          <SelectContent>
+            {enumValues.map((option, idx) => (
+              <SelectItem key={`${key}-enum-${idx}`} value={String(idx)}>
+                {String(option)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      );
+    }
+
+    if (fieldType === "boolean" || typeof fieldValue === "boolean") {
+      return (
+        <Select
+          value={String(Boolean(fieldValue))}
+          onValueChange={(v) => updateParam(key, v === "true")}
+        >
+          <SelectTrigger className="h-7 forgis-text-detail text-[var(--gunmetal-50)]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="true">true</SelectItem>
+            <SelectItem value="false">false</SelectItem>
+          </SelectContent>
+        </Select>
+      );
+    }
+
+    if (fieldType === "number" || fieldType === "integer" || typeof fieldValue === "number") {
+      const raw = numericDrafts[key] ?? (typeof fieldValue === "number" ? String(fieldValue) : "");
+      return (
+        <Input
+          type="number"
+          step={fieldType === "integer" ? "1" : "any"}
+          min={fieldSchema?.minimum}
+          max={fieldSchema?.maximum}
+          className="h-7 forgis-text-detail text-[var(--gunmetal-50)]"
+          value={raw}
+          onChange={(e) => setNumericDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+          onBlur={(e) => handleNumberBlur(key, e.target.value, fieldType)}
+        />
+      );
+    }
+
+    if (fieldType === "array" || Array.isArray(fieldValue)) {
+      const arrayValue = Array.isArray(fieldValue) ? fieldValue : [];
+      const itemSchema = Array.isArray(fieldSchema?.items) ? fieldSchema.items[0] : fieldSchema?.items;
+      const itemType = resolveSchemaType(itemSchema);
+      const minItems = fieldSchema?.minItems ?? 0;
+      const maxItems = fieldSchema?.maxItems ?? Number.POSITIVE_INFINITY;
+
+      if (itemType === "number" || itemType === "integer") {
+        return (
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-3 gap-1">
+              {arrayValue.map((item, idx) => {
+                const draftKey = `${key}.${idx}`;
+                const raw = numericDrafts[draftKey] ?? (typeof item === "number" ? String(item) : "");
+                return (
+                  <Input
+                    key={draftKey}
+                    type="number"
+                    step={itemType === "integer" ? "1" : "any"}
+                    className="h-7 forgis-text-detail text-[var(--gunmetal-50)]"
+                    value={raw}
+                    onChange={(e) => setNumericDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))}
+                    onBlur={(e) => {
+                      const parsed =
+                        itemType === "integer"
+                          ? Number.parseInt(e.target.value, 10)
+                          : Number.parseFloat(e.target.value);
+                      if (!Number.isFinite(parsed)) return;
+                      const next = [...arrayValue];
+                      next[idx] = parsed;
+                      updateParam(key, next);
+                      setNumericDrafts((prev) => {
+                        const copy = { ...prev };
+                        delete copy[draftKey];
+                        return copy;
+                      });
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <div className="flex gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 forgis-text-detail"
+                onClick={() => {
+                  if (arrayValue.length >= maxItems) return;
+                  updateParam(key, [...arrayValue, itemType === "integer" ? 0 : 0.0]);
+                }}
+              >
+                Add item
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 forgis-text-detail"
+                onClick={() => {
+                  if (arrayValue.length <= minItems) return;
+                  updateParam(key, arrayValue.slice(0, -1));
+                }}
+              >
+                Remove item
+              </Button>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <textarea
+          className="w-full px-3 py-1.5 bg-transparent border border-border rounded-md forgis-text-detail text-[var(--gunmetal-50)] font-forgis-body resize-y outline-none focus:border-ring"
+          value={JSON.stringify(arrayValue)}
+          rows={2}
+          onChange={(e) => {
+            try {
+              const parsed = JSON.parse(e.target.value);
+              if (Array.isArray(parsed)) {
+                updateParam(key, parsed);
+              }
+            } catch {
+              // Keep typing state unmanaged for invalid JSON until user fixes it.
+            }
+          }}
+        />
+      );
+    }
+
+    if (fieldType === "object" && fieldValue && typeof fieldValue === "object") {
+      return (
+        <textarea
+          className="w-full px-3 py-1.5 bg-transparent border border-border rounded-md forgis-text-detail text-[var(--gunmetal-50)] font-forgis-body resize-y outline-none focus:border-ring"
+          value={JSON.stringify(fieldValue)}
+          rows={2}
+          onChange={(e) => {
+            try {
+              const parsed = JSON.parse(e.target.value);
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                updateParam(key, parsed);
+              }
+            } catch {
+              // Keep typing state unmanaged for invalid JSON until user fixes it.
+            }
+          }}
+        />
+      );
+    }
+
+    return (
+      <Input
+        type="text"
+        className="h-7 forgis-text-detail text-[var(--gunmetal-50)]"
+        value={typeof fieldValue === "string" ? fieldValue : String(fieldValue ?? "")}
+        onChange={(e) => updateParam(key, e.target.value)}
+      />
+    );
+  };
+
   return (
     <div className="flex flex-col flex-1 min-h-0 border-t border-border -mx-3 mt-3">
       {/* Header */}
@@ -33,83 +353,130 @@ export function ParameterEditor({ selectedStep, onDeselectStep, onParamChange }:
 
       {/* Skill info */}
       <div className="px-3 pb-2 space-y-0.5">
-        <div className="forgis-text-detail font-normal text-foreground truncate font-forgis-digit">
-          {selectedStep.step.skill}
-        </div>
-        <div className="forgis-text-detail text-[var(--gunmetal-50)] font-forgis-body">
-          executor: {selectedStep.step.executor}
+        <div className="grid grid-cols-1 gap-2">
+          <div>
+            <label className="forgis-text-detail font-normal text-[var(--gunmetal-50)] font-forgis-digit mb-1 block">
+              Skill
+            </label>
+            <Select
+              value={selectedStep.step.skill}
+              onValueChange={(nextSkill) => {
+                if (nextSkill === selectedStep.step.skill) return;
+                const nextSkillInfo = skillsByName[nextSkill];
+                const nextExecutor = nextSkillInfo?.executor_type ?? selectedStep.step.executor;
+                const mergedParams = mergeParamsForSkill(nextSkill);
+                onStepIdentityChange?.(
+                  selectedStep.nodeId,
+                  selectedStep.step.id,
+                  nextSkill,
+                  nextExecutor,
+                  mergedParams,
+                );
+              }}
+            >
+              <SelectTrigger className="h-7 forgis-text-detail text-[var(--gunmetal-50)]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {skillOptions.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label className="forgis-text-detail font-normal text-[var(--gunmetal-50)] font-forgis-digit mb-1 block">
+              Executor
+            </label>
+            <Select
+              value={selectedStep.step.executor}
+              onValueChange={(nextExecutor) => {
+                if (nextExecutor === selectedStep.step.executor) return;
+                onStepIdentityChange?.(
+                  selectedStep.nodeId,
+                  selectedStep.step.id,
+                  selectedStep.step.skill,
+                  nextExecutor,
+                );
+              }}
+            >
+              <SelectTrigger className="h-7 forgis-text-detail text-[var(--gunmetal-50)]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {executorOptions.map((executor) => (
+                  <SelectItem key={executor} value={executor}>
+                    {executor}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
       {/* Param fields */}
       <div className="flex-1 overflow-y-auto px-3 pb-3">
-        {selectedStep.step.params && Object.keys(selectedStep.step.params).length > 0 ? (
+        {activeKeys.length > 0 ? (
           <div className="space-y-2.5">
-            {Object.entries(selectedStep.step.params).map(([key, value]) => (
+            {activeKeys.map((key) => (
               <div key={`${selectedStep.step.id}-${key}`} className="flex flex-col gap-1">
-                <label className="forgis-text-detail font-normal text-[var(--gunmetal-50)] font-forgis-digit">
-                  {key}
-                </label>
-                {typeof value === "boolean" ? (
-                  <Select
-                    value={String(value)}
-                    onValueChange={(v) =>
-                      onParamChange?.(selectedStep.nodeId, selectedStep.step.id, key, v === "true")
-                    }
-                  >
-                    <SelectTrigger className="h-7 forgis-text-detail text-[var(--gunmetal-50)]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="true">true</SelectItem>
-                      <SelectItem value="false">false</SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : typeof value === "number" ? (
-                  <Input
-                    type="number"
-                    step="any"
-                    className="h-7 forgis-text-detail text-[var(--gunmetal-50)]"
-                    value={value}
-                    onChange={(e) =>
-                      onParamChange?.(
-                        selectedStep.nodeId,
-                        selectedStep.step.id,
-                        key,
-                        e.target.value === "" ? 0 : parseFloat(e.target.value),
-                      )
-                    }
-                  />
-                ) : Array.isArray(value) ? (
-                  <div className="grid grid-cols-3 gap-1">
-                    {(value as unknown[]).map((v, i) => (
-                      <Input
-                        key={i}
-                        type="number"
-                        step="any"
-                        className="h-7 forgis-text-detail text-[var(--gunmetal-50)]"
-                        value={typeof v === "number" ? v : String(v ?? "")}
-                        onChange={(e) => {
-                          const arr = [...(value as unknown[])];
-                          arr[i] = e.target.value === "" ? 0 : parseFloat(e.target.value);
-                          onParamChange?.(selectedStep.nodeId, selectedStep.step.id, key, arr);
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <textarea
-                    className="w-full px-3 py-1.5 bg-transparent border border-border rounded-md forgis-text-detail text-[var(--gunmetal-50)] font-forgis-body resize-none outline-none focus:border-ring"
-                    style={{ fieldSizing: "content" } as React.CSSProperties}
-                    value={String(value ?? "")}
-                    rows={1}
-                    onChange={(e) =>
-                      onParamChange?.(selectedStep.nodeId, selectedStep.step.id, key, e.target.value)
-                    }
-                  />
-                )}
+                <div className="flex items-center justify-between gap-2">
+                  <label className="forgis-text-detail font-normal text-[var(--gunmetal-50)] font-forgis-digit">
+                    {renderFieldLabel(key, properties[key])}
+                    {requiredSet.has(key) ? " *" : ""}
+                  </label>
+                  {!requiredSet.has(key) && (
+                    <button
+                      type="button"
+                      className="forgis-text-detail text-muted-foreground hover:text-foreground"
+                      onClick={() => updateParam(key, undefined)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                {renderField(key)}
               </div>
             ))}
+            {optionalKeys.length > 0 && (
+              <div className="pt-1">
+                <label className="forgis-text-detail font-normal text-[var(--gunmetal-50)] font-forgis-digit mb-1 block">
+                  Add optional parameter
+                </label>
+                <div className="flex gap-1">
+                  <Select value={optionalKeyToAdd} onValueChange={setOptionalKeyToAdd}>
+                    <SelectTrigger className="h-7 forgis-text-detail text-[var(--gunmetal-50)] flex-1">
+                      <SelectValue placeholder="Select parameter" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionalKeys.map((key) => (
+                        <SelectItem key={key} value={key}>
+                          {renderFieldLabel(key, properties[key])}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2"
+                    disabled={!optionalKeyToAdd}
+                    onClick={() => {
+                      const key = optionalKeyToAdd;
+                      if (!key) return;
+                      updateParam(key, createInitialValue(properties[key]));
+                      setOptionalKeyToAdd("");
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="forgis-text-detail text-[var(--gunmetal-50)] text-center py-4 font-forgis-body">

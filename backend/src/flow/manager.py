@@ -4,6 +4,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Optional
 
+from skills import get_skill
+
 from .executor import FlowExecutor, FlowExecutionResult
 from .loader import FlowLoader
 from .schemas import FlowExecutionStatus, FlowSchema, FlowStatusResponse
@@ -66,6 +68,67 @@ class FlowManager:
             return True, None
         return False, "Failed to save flow"
 
+    async def validate_flow_contract(self, flow: FlowSchema) -> tuple[bool, Optional[str]]:
+        """
+        Validate skill/executor contracts for all steps in a flow.
+
+        Checks:
+        - Skill exists in registry
+        - Step executor matches the skill executor type
+        - Requested executor exists in the current runtime
+        - Skill params can be parsed and validated
+        """
+        for state in flow.states:
+            for step in state.steps:
+                try:
+                    skill = get_skill(step.skill)
+                except KeyError:
+                    return (
+                        False,
+                        f"Step '{step.id}' in state '{state.name}' references unknown skill '{step.skill}'",
+                    )
+
+                if step.executor != skill.executor_type:
+                    return (
+                        False,
+                        (
+                            f"Step '{step.id}' in state '{state.name}' uses executor '{step.executor}', "
+                            f"but skill '{step.skill}' requires '{skill.executor_type}'"
+                        ),
+                    )
+
+                if step.executor not in self._executors:
+                    return (
+                        False,
+                        (
+                            f"Step '{step.id}' in state '{state.name}' requires executor '{step.executor}', "
+                            "but it is not available in this runtime"
+                        ),
+                    )
+
+                try:
+                    parsed = skill.parse_params(step.params)
+                except Exception as e:
+                    return (
+                        False,
+                        (
+                            f"Invalid params for step '{step.id}' in state '{state.name}' "
+                            f"(skill '{step.skill}'): {e}"
+                        ),
+                    )
+
+                is_valid, validation_error = await skill.validate(parsed)
+                if not is_valid:
+                    return (
+                        False,
+                        (
+                            f"Validation failed for step '{step.id}' in state '{state.name}' "
+                            f"(skill '{step.skill}'): {validation_error}"
+                        ),
+                    )
+
+        return True, None
+
     def delete_flow(self, flow_id: str) -> bool:
         """Delete a flow."""
         return self._loader.delete(flow_id)
@@ -99,6 +162,9 @@ class FlowManager:
             valid, error = flow.validate_flow()
             if not valid:
                 return False, f"Flow validation failed: {error}"
+            contract_ok, contract_error = await self.validate_flow_contract(flow)
+            if not contract_ok:
+                return False, f"Flow contract validation failed: {contract_error}"
 
             # Create executor
             self._current_executor = FlowExecutor(

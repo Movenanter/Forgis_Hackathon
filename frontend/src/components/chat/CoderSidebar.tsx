@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useResizablePanel } from "@/hooks/useResizablePanel";
 import type { ChatMessage } from "@/types";
 import { CHAT_TEXTAREA_MAX_HEIGHT } from "@/constants/chatConfig";
 import {
@@ -31,6 +32,14 @@ export function CoderSidebar({
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { size, onResizeStart } = useResizablePanel({
+    storageKey: "panel.chat.width",
+    defaultSize: 320,
+    minSize: 240,
+    maxSize: 640,
+    axis: "x",
+    direction: -1,
+  });
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -50,7 +59,11 @@ export function CoderSidebar({
         "relative flex flex-col border-l transition-[width] duration-250 ease-in-out overflow-hidden",
         collapsed ? "w-9" : "w-80"
       )}
-      style={{ background: "var(--sidebar-bg)", borderColor: "var(--sidebar-border)" }}
+      style={{
+        width: !collapsed ? `${size}px` : undefined,
+        background: "var(--sidebar-bg)",
+        borderColor: "var(--sidebar-border)",
+      }}
     >
       {/* Toggle */}
       <button
@@ -154,6 +167,16 @@ export function CoderSidebar({
             </button>
           </form>
         </div>
+      )}
+
+      {!collapsed && (
+        <div
+          className="panel-resize-handle panel-resize-handle-horizontal absolute top-0 left-0 h-full z-20"
+          onPointerDown={onResizeStart}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize chat sidebar"
+        />
       )}
     </div>
   );

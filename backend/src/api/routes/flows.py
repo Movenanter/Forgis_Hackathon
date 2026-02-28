@@ -6,9 +6,9 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 
-from flow import FlowSchema, FlowStatusResponse
+from flow import FlowSchema, FlowStatusResponse, StateSchema, StepSchema, TransitionSchema
 
 router = APIRouter(prefix="/api/flows", tags=["flows"])
 
@@ -108,6 +108,16 @@ class FlowGenerateResponse(BaseModel):
     loop: bool = False
     nodes: list[FlowNode]
     edges: list[FlowEdge]
+    active_start_node_id: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("active_start_node_id", "activeStartNodeId"),
+        serialization_alias="activeStartNodeId",
+    )
+    active_end_node_id: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("active_end_node_id", "activeEndNodeId"),
+        serialization_alias="activeEndNodeId",
+    )
 
 
 class FlowStartRequest(BaseModel):
@@ -215,33 +225,86 @@ def convert_backend_to_frontend(flow: FlowSchema) -> FlowGenerateResponse:
         loop=flow.loop,
         nodes=nodes,
         edges=edges,
+        active_start_node_id=start_node_id,
+        active_end_node_id=end_node_id,
     )
 
 
-def apply_frontend_step_overrides(base_flow: FlowSchema, frontend_flow: FlowGenerateResponse) -> FlowSchema:
+def convert_frontend_to_backend(
+    frontend_flow: FlowGenerateResponse,
+    *,
+    flow_id: str,
+    fallback_name: Optional[str] = None,
+    fallback_variables: Optional[dict[str, Any]] = None,
+) -> FlowSchema:
     """
-    Apply step parameter overrides from frontend nodes onto a backend flow.
+    Convert frontend graph format into backend FlowSchema.
 
-    This preserves backend-only fields (variables, transitions, error handling)
-    while allowing edited step params (for example speed/zone/tool) to be used
-    at runtime.
+    This enables executing temporary/edited graphs exactly as represented in UI.
     """
-    merged_flow = base_flow.model_copy(deep=True)
+    state_nodes = [node for node in frontend_flow.nodes if node.type == "state"]
+    state_ids = {node.id for node in state_nodes}
 
-    overrides: dict[tuple[str, str], dict[str, Any]] = {}
-    for node in frontend_flow.nodes:
-        if node.type != "state" or not node.steps:
+    if not state_nodes:
+        raise ValueError("Flow must contain at least one state node")
+
+    start_edges = [
+        edge
+        for edge in frontend_flow.edges
+        if edge.source == (frontend_flow.active_start_node_id or "start")
+        and edge.target in state_ids
+    ]
+    initial_state = start_edges[0].target if start_edges else state_nodes[0].id
+    active_end_id = frontend_flow.active_end_node_id or "end"
+    terminal_sources = {
+        edge.source
+        for edge in frontend_flow.edges
+        if edge.source in state_ids and edge.target == active_end_id
+    }
+
+    states: list[StateSchema] = []
+    for node in state_nodes:
+        steps = [
+            StepSchema(
+                id=step.id,
+                skill=step.skill,
+                executor=step.executor,
+                params=step.params or {},
+            )
+            for step in (node.steps or [])
+        ]
+        states.append(StateSchema(name=node.id, steps=steps))
+
+    transitions: list[TransitionSchema] = []
+    for edge in frontend_flow.edges:
+        if edge.source in terminal_sources:
             continue
-        for step in node.steps:
-            overrides[(node.id, step.id)] = step.params or {}
+        if edge.source not in state_ids or edge.target not in state_ids:
+            continue
+        transition_type = (
+            "conditional"
+            if isinstance(edge.data, dict) and edge.data.get("transitionType") == "conditional"
+            else "sequential"
+        )
+        condition = edge.data.get("condition") if isinstance(edge.data, dict) else None
+        transitions.append(
+            TransitionSchema(
+                type=transition_type,
+                from_state=edge.source,
+                to_state=edge.target,
+                condition=condition if isinstance(condition, str) else None,
+            )
+        )
 
-    for state in merged_flow.states:
-        for step in state.steps:
-            override_params = overrides.get((state.name, step.id))
-            if override_params is not None:
-                step.params = override_params
-
-    return merged_flow
+    return FlowSchema(
+        id=flow_id,
+        name=frontend_flow.name or fallback_name or flow_id,
+        initial_state=initial_state,
+        loop=bool(frontend_flow.loop),
+        variables=fallback_variables or {},
+        states=states,
+        transitions=transitions,
+    )
 
 
 # --- Endpoints ---
@@ -291,6 +354,12 @@ async def get_flow_graph(flow_id: str):
 async def create_flow(flow: FlowSchema):
     """Create or update a flow."""
     manager = get_manager()
+    contract_ok, contract_error = await manager.validate_flow_contract(flow)
+    if not contract_ok:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=contract_error or "Flow contract validation failed",
+        )
     success, error = manager.save_flow(flow)
     if not success:
         raise HTTPException(
@@ -327,7 +396,18 @@ async def start_flow(flow_id: str, request: Optional[FlowStartRequest] = None):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Flow '{flow_id}' not found",
             )
-        runtime_flow = apply_frontend_step_overrides(base_flow, request.flow)
+        try:
+            runtime_flow = convert_frontend_to_backend(
+                request.flow,
+                flow_id=flow_id,
+                fallback_name=base_flow.name,
+                fallback_variables=base_flow.variables,
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid frontend flow payload: {e}",
+            ) from e
         success, message = await manager.start_flow_definition(runtime_flow)
     else:
         success, message = await manager.start_flow(flow_id)

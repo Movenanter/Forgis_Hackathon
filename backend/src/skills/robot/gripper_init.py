@@ -27,8 +27,14 @@ class GripperInitParams(BaseModel):
         le=100.0,
         description="g_init hold force (RAPID \\holdForce)",
     )
-    module_name: str = Field(default="MyModule", description="RAPID module name to load")
-    proc_name: str = Field(default="my_proc", description="RAPID procedure name to run")
+    module_name: str = Field(
+        default="GripperModule",
+        description="RAPID module name to load (defaults to task-specific GripperModule_L/R)",
+    )
+    proc_name: str = Field(
+        default="g_init_proc",
+        description="RAPID procedure name to run (defaults to task-specific g_init_proc_l/r)",
+    )
     stop_before: bool = Field(default=True, description="Call rapid_stop_execution before starting")
     unload_after: bool = Field(default=False, description="Unload generated RAPID module after execution")
 

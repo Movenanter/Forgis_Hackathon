@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import type { Device, NodeCreatorState, SelectedStep } from "@/types";
+import type { Device, NodeCreatorState, SelectedStep, SkillInfo, StepIdentityChangeHandler } from "@/types";
 import { DEFAULT_DEVICES } from "@/constants/deviceConfig";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { DeviceList } from "./DeviceList";
 import { AddDeviceDialog } from "./AddDeviceDialog";
 import { NodeCreatorDialog } from "./NodeCreatorDialog";
@@ -11,23 +12,45 @@ import { ParameterEditor } from "./ParameterEditor";
 
 interface DevicesSidebarProps {
   selectedStep?: SelectedStep | null;
+  selectedSkillInfo?: SkillInfo;
+  skills?: SkillInfo[];
   onDeselectStep?: () => void;
-  onParamChange?: (nodeId: string, stepId: string, key: string, value: unknown) => void;
+  onParamsChange?: (nodeId: string, stepId: string, params: Record<string, unknown>) => void;
+  onStepIdentityChange?: StepIdentityChangeHandler;
   nodeCreatorOpen?: boolean;
   onCloseNodeCreator?: () => void;
   onAddNode?: (creator: NodeCreatorState) => void;
 }
 
-export function DevicesSidebar({ selectedStep, onDeselectStep, onParamChange, nodeCreatorOpen, onCloseNodeCreator, onAddNode }: DevicesSidebarProps) {
+export function DevicesSidebar({
+  selectedStep,
+  selectedSkillInfo,
+  skills,
+  onDeselectStep,
+  onParamsChange,
+  onStepIdentityChange,
+  nodeCreatorOpen,
+  onCloseNodeCreator,
+  onAddNode,
+}: DevicesSidebarProps) {
   const [devices, setDevices] = useState<Device[]>(DEFAULT_DEVICES);
   const [collapsed, setCollapsed] = useState(false);
+  const { size, onResizeStart } = useResizablePanel({
+    storageKey: "panel.devices.width",
+    defaultSize: 256,
+    minSize: 200,
+    maxSize: 520,
+    axis: "x",
+    direction: 1,
+  });
 
   return (
     <div
       className={cn(
-        "relative flex flex-col bg-card border-r border-border transition-[width] duration-250 ease-in-out overflow-hidden",
+        "relative shrink-0 flex flex-col bg-card border-r border-border transition-[width] duration-250 ease-in-out overflow-hidden",
         collapsed ? "w-9" : "w-64"
       )}
+      style={!collapsed ? { width: `${size}px` } : undefined}
     >
       {/* Toggle */}
       <button
@@ -71,11 +94,23 @@ export function DevicesSidebar({ selectedStep, onDeselectStep, onParamChange, no
           {selectedStep && (
             <ParameterEditor
               selectedStep={selectedStep}
+              skillInfo={selectedSkillInfo}
+              skills={skills}
               onDeselectStep={onDeselectStep}
-              onParamChange={onParamChange}
+              onParamsChange={onParamsChange}
+              onStepIdentityChange={onStepIdentityChange}
             />
           )}
         </div>
+      )}
+      {!collapsed && (
+        <div
+          className="panel-resize-handle panel-resize-handle-horizontal absolute top-0 right-0 h-full z-20"
+          onPointerDown={onResizeStart}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize devices sidebar"
+        />
       )}
     </div>
   );

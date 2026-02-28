@@ -13,7 +13,9 @@ from executors import IOExecutor, RobotExecutor
 from flow.manager import FlowManager
 from nodes.abb_node import ABBNode
 
-# Import skills to register them
+# Import skill packages to register all available skills
+import skills.camera  # noqa: F401
+import skills.io  # noqa: F401
 import skills.robot  # noqa: F401
 
 # Configure logging

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type DragEvent } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Cpu, Trash2 } from "lucide-react";
 import { EXECUTOR_ICONS } from "@/constants/executorConfig";
@@ -8,6 +8,29 @@ import {
   type ExecNode,
 } from "@/services/flowTransformService";
 import type { NodeExecStatus } from "@/types";
+
+type SkillDragPayload = { skill: string; executor_type: string };
+type StepDragPayload = { sourceNodeId: string; stepId: string; index: number };
+
+function parseSkillPayload(event: DragEvent): SkillDragPayload | null {
+  const raw = event.dataTransfer.getData("application/forgis-skill");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as SkillDragPayload;
+  } catch {
+    return null;
+  }
+}
+
+function parseStepPayload(event: DragEvent): StepDragPayload | null {
+  const raw = event.dataTransfer.getData("application/forgis-step");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as StepDragPayload;
+  } catch {
+    return null;
+  }
+}
 
 function ExecutionNode({ data }: NodeProps<ExecNode>) {
   const { label, steps, nodeType, execState, flowStatus, style, message } = data;
@@ -32,12 +55,32 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
   const borderColor = getNodeBorderColor(status, flowStatus);
   const opacity = getNodeOpacity(status, flowStatus);
   const isRunning = status === "running";
+  const canEdit = flowStatus === "idle";
 
   // Count completed steps for progress
   const totalSteps = steps?.length ?? 0;
   const doneSteps = steps?.filter(
     (s) => execState?.stepStates?.[s.id]?.status === "success",
   ).length ?? 0;
+
+  const handleDropOnState = (event: DragEvent, targetIndex?: number) => {
+    if (!canEdit) return;
+
+    const skillPayload = parseSkillPayload(event);
+    if (skillPayload) {
+      event.preventDefault();
+      event.stopPropagation();
+      data.onDropSkillToNode?.(data.nodeId, skillPayload.skill, skillPayload.executor_type);
+      return;
+    }
+
+    const stepPayload = parseStepPayload(event);
+    if (stepPayload) {
+      event.preventDefault();
+      event.stopPropagation();
+      data.onMoveStep?.(stepPayload.sourceNodeId, data.nodeId, stepPayload.stepId, targetIndex);
+    }
+  };
 
   // Start/End nodes - simple pill shape
   if (nodeType === "start" || nodeType === "end") {
@@ -59,7 +102,35 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
             opacity: 0.9,
           }}
         >
-          <div className="forgis-text-reading font-normal text-white font-forgis-digit">{label}</div>
+          {editing ? (
+            <input
+              ref={inputRef}
+              className="forgis-text-reading font-normal text-white font-forgis-digit text-center bg-transparent border-b border-white/40 outline-none min-w-[100px]"
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  const trimmed = editValue.trim();
+                  if (trimmed) data.onRenameNode?.(data.nodeId, trimmed);
+                  setEditing(false);
+                } else if (e.key === "Escape") {
+                  setEditing(false);
+                }
+              }}
+              onBlur={() => {
+                const trimmed = editValue.trim();
+                if (trimmed) data.onRenameNode?.(data.nodeId, trimmed);
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <div
+              className="forgis-text-reading font-normal text-white font-forgis-digit cursor-text"
+              onDoubleClick={() => canEdit && setEditing(true)}
+            >
+              {label}
+            </div>
+          )}
         </div>
         {nodeType === "start" && (
           <Handle
@@ -101,6 +172,17 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
       />
       <div
         className="rounded-lg overflow-hidden"
+        onDragOver={(event) => {
+          if (!canEdit) return;
+          if (
+            event.dataTransfer.types.includes("application/forgis-skill") ||
+            event.dataTransfer.types.includes("application/forgis-step")
+          ) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+          }
+        }}
+        onDrop={(event) => handleDropOnState(event)}
         style={{
           width: style?.width ?? 300,
           minHeight: 80,
@@ -140,7 +222,7 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
           ) : (
             <span
               className="forgis-text-reading font-normal text-[var(--gunmetal)] dark:text-foreground font-forgis-digit uppercase tracking-wide truncate cursor-text"
-              onDoubleClick={() => setEditing(true)}
+              onDoubleClick={() => canEdit && setEditing(true)}
             >
               {label}
             </span>
@@ -151,7 +233,7 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
                 {doneSteps}/{totalSteps}
               </span>
             )}
-            {flowStatus === "idle" && (
+            {canEdit && (
               <button
                 className="flex items-center justify-center w-5 h-5 rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer border-none bg-transparent p-0"
                 onClick={(e) => { e.stopPropagation(); data.onDeleteNode?.(data.nodeId); }}
@@ -200,6 +282,15 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
 
             return (
               <div key={step.id}>
+                <div
+                  className="h-1.5 rounded-sm mx-2"
+                  onDragOver={(event) => {
+                    if (!canEdit || !event.dataTransfer.types.includes("application/forgis-step")) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }}
+                  onDrop={(event) => handleDropOnState(event, idx)}
+                />
                 {/* Dotted separator between steps */}
                 {idx > 0 && (
                   <div className="flex items-center px-2 py-0.5">
@@ -210,6 +301,15 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
                 <div
                   className={`flex items-stretch rounded forgis-text-label cursor-pointer transition-all ${ringClass}`}
                   style={{ background: rowBg }}
+                  draggable={canEdit}
+                  onDragStart={(event) => {
+                    event.stopPropagation();
+                    event.dataTransfer.setData(
+                      "application/forgis-step",
+                      JSON.stringify({ sourceNodeId: data.nodeId, stepId: step.id, index: idx }),
+                    );
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
                   onClick={() => {
                     data.onSelectStep?.(data.nodeId, step);
                   }}
@@ -251,6 +351,17 @@ function ExecutionNode({ data }: NodeProps<ExecNode>) {
               </div>
             );
           })}
+          {!!steps?.length && (
+            <div
+              className="h-2 rounded-sm mx-2 mt-1"
+              onDragOver={(event) => {
+                if (!canEdit || !event.dataTransfer.types.includes("application/forgis-step")) return;
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onDrop={(event) => handleDropOnState(event, steps.length)}
+            />
+          )}
         </div>
       </div>
       <Handle
