@@ -106,6 +106,130 @@ class RobotExecutor(Executor):
             return "GripperModule", proc_base
         return module_name, proc_name
 
+    @staticmethod
+    def _opposite_task(task_name: str) -> Optional[str]:
+        if task_name == "T_ROB_R":
+            return "T_ROB_L"
+        if task_name == "T_ROB_L":
+            return "T_ROB_R"
+        return None
+
+    @staticmethod
+    def _is_reachability_or_configuration_error(error_message: Optional[str]) -> bool:
+        if not error_message:
+            return False
+        text = error_message.lower()
+        indicators = [
+            "not possible to reach",
+            "given robot configuration",
+            "robot configuration",
+            "unreachable",
+            "singular",
+            "configuration",
+        ]
+        return any(token in text for token in indicators)
+
+    def _get_last_rapid_error_message(self) -> Optional[str]:
+        getter = getattr(self._robot, "get_last_rapid_error", None)
+        if callable(getter):
+            try:
+                value = getter()
+                if isinstance(value, str):
+                    return value
+            except Exception:  # noqa: BLE001
+                return None
+        return None
+
+    async def _execute_gripper_with_fallback(
+        self,
+        *,
+        command_name: str,
+        node_method_name: str,
+        task_name: str,
+        module_name: str,
+        proc_name: str,
+        proc_base: str,
+        stop_before: bool,
+        unload_after: bool,
+        command_kwargs: dict,
+    ) -> tuple[bool, dict]:
+        method = getattr(self._robot, node_method_name, None)
+        if not callable(method):
+            logger.error(f"RobotExecutor: Robot node does not support {node_method_name}")
+            return False, {
+                "requested_task": task_name,
+                "executed_task": None,
+                "fallback_used": False,
+                "error_message": f"Robot node does not support {node_method_name}",
+                "attempted_tasks": [],
+            }
+
+        attempted_tasks: list[str] = []
+        fallback_used = False
+
+        def _attempt(run_task: str) -> tuple[bool, str, str, Optional[str]]:
+            attempted_tasks.append(run_task)
+            resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
+                run_task,
+                module_name,
+                proc_name,
+                proc_base,
+            )
+            logger.info(
+                "RobotExecutor: executing %s on task=%s module=%s proc=%s",
+                command_name,
+                run_task,
+                resolved_module_name,
+                resolved_proc_name,
+            )
+            ok = bool(
+                method(
+                    task_name=run_task,
+                    module_name=resolved_module_name,
+                    proc_name=resolved_proc_name,
+                    stop_before=stop_before,
+                    unload_after=unload_after,
+                    **command_kwargs,
+                )
+            )
+            return (
+                ok,
+                resolved_module_name,
+                resolved_proc_name,
+                self._get_last_rapid_error_message(),
+            )
+
+        ok, used_module_name, used_proc_name, error_message = _attempt(task_name)
+        executed_task = task_name if ok else None
+
+        if (
+            not ok
+            and self._is_reachability_or_configuration_error(error_message)
+        ):
+            alternative_task = self._opposite_task(task_name)
+            if alternative_task:
+                logger.warning(
+                    "RobotExecutor: %s failed on %s (%s). Retrying on %s.",
+                    command_name,
+                    task_name,
+                    error_message,
+                    alternative_task,
+                )
+                fallback_used = True
+                ok, used_module_name, used_proc_name, error_message = _attempt(alternative_task)
+                if ok:
+                    executed_task = alternative_task
+
+        return ok, {
+            "requested_task": task_name,
+            "executed_task": executed_task,
+            "fallback_used": fallback_used,
+            "attempted_tasks": attempted_tasks,
+            "error_message": error_message,
+            "module_name": used_module_name,
+            "proc_name": used_proc_name,
+        }
+
     async def move_joint(
         self,
         target_rad: Optional[list[float]] = None,
@@ -319,27 +443,21 @@ class RobotExecutor(Executor):
         proc_name: str = "my_proc",
         stop_before: bool = True,
         unload_after: bool = False,
-    ) -> bool:
+    ) -> tuple[bool, dict]:
         """Execute ABB g_init command via generated RAPID."""
-        if not hasattr(self._robot, "gripper_init"):
-            logger.error("RobotExecutor: Robot node does not support gripper_init")
-            return False
-        resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
-            task_name,
-            module_name,
-            proc_name,
-            "g_init_proc",
-        )
-        return bool(
-            self._robot.gripper_init(  # type: ignore[attr-defined]
-                task_name=task_name,
-                max_speed=max_speed,
-                hold_force=hold_force,
-                module_name=resolved_module_name,
-                proc_name=resolved_proc_name,
-                stop_before=stop_before,
-                unload_after=unload_after,
-            )
+        return await self._execute_gripper_with_fallback(
+            command_name="g_init",
+            node_method_name="gripper_init",
+            task_name=task_name,
+            module_name=module_name,
+            proc_name=proc_name,
+            proc_base="g_init_proc",
+            stop_before=stop_before,
+            unload_after=unload_after,
+            command_kwargs={
+                "max_speed": max_speed,
+                "hold_force": hold_force,
+            },
         )
 
     async def gripper_move_to(
@@ -351,26 +469,20 @@ class RobotExecutor(Executor):
         proc_name: str = "my_proc",
         stop_before: bool = True,
         unload_after: bool = False,
-    ) -> bool:
+    ) -> tuple[bool, dict]:
         """Execute ABB g_MoveTo command via generated RAPID."""
-        if not hasattr(self._robot, "gripper_move_to"):
-            logger.error("RobotExecutor: Robot node does not support gripper_move_to")
-            return False
-        resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
-            task_name,
-            module_name,
-            proc_name,
-            "g_move_to_proc",
-        )
-        return bool(
-            self._robot.gripper_move_to(  # type: ignore[attr-defined]
-                position=position,
-                task_name=task_name,
-                module_name=resolved_module_name,
-                proc_name=resolved_proc_name,
-                stop_before=stop_before,
-                unload_after=unload_after,
-            )
+        return await self._execute_gripper_with_fallback(
+            command_name="g_MoveTo",
+            node_method_name="gripper_move_to",
+            task_name=task_name,
+            module_name=module_name,
+            proc_name=proc_name,
+            proc_base="g_move_to_proc",
+            stop_before=stop_before,
+            unload_after=unload_after,
+            command_kwargs={
+                "position": position,
+            },
         )
 
     async def gripper_grip_in(
@@ -382,26 +494,20 @@ class RobotExecutor(Executor):
         proc_name: str = "my_proc",
         stop_before: bool = True,
         unload_after: bool = False,
-    ) -> bool:
+    ) -> tuple[bool, dict]:
         """Execute ABB g_GripIn command via generated RAPID."""
-        if not hasattr(self._robot, "gripper_grip_in"):
-            logger.error("RobotExecutor: Robot node does not support gripper_grip_in")
-            return False
-        resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
-            task_name,
-            module_name,
-            proc_name,
-            "g_grip_in_proc",
-        )
-        return bool(
-            self._robot.gripper_grip_in(  # type: ignore[attr-defined]
-                task_name=task_name,
-                hold_force=hold_force,
-                module_name=resolved_module_name,
-                proc_name=resolved_proc_name,
-                stop_before=stop_before,
-                unload_after=unload_after,
-            )
+        return await self._execute_gripper_with_fallback(
+            command_name="g_GripIn",
+            node_method_name="gripper_grip_in",
+            task_name=task_name,
+            module_name=module_name,
+            proc_name=proc_name,
+            proc_base="g_grip_in_proc",
+            stop_before=stop_before,
+            unload_after=unload_after,
+            command_kwargs={
+                "hold_force": hold_force,
+            },
         )
 
     def get_joint_positions_deg(self) -> Optional[list[float]]:

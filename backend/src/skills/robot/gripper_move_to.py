@@ -66,7 +66,7 @@ class GripperMoveToSkill(Skill[GripperMoveToParams]):
         self, params: GripperMoveToParams, context: ExecutionContext
     ) -> SkillResult:
         robot_executor = context.get_executor("robot")
-        success = await robot_executor.gripper_move_to(
+        success, execution_meta = await robot_executor.gripper_move_to(
             position=params.position,
             task_name=params.task_name,
             module_name=params.module_name,
@@ -80,6 +80,7 @@ class GripperMoveToSkill(Skill[GripperMoveToParams]):
                     "command": "g_MoveTo",
                     "task_name": params.task_name,
                     "position": params.position,
+                    **execution_meta,
                 }
             )
         return SkillResult.fail(
@@ -88,6 +89,7 @@ class GripperMoveToSkill(Skill[GripperMoveToParams]):
                 "command": "g_MoveTo",
                 "task_name": params.task_name,
                 "position": params.position,
+                **execution_meta,
             },
         )
 

@@ -66,7 +66,7 @@ class GripperGripInSkill(Skill[GripperGripInParams]):
         self, params: GripperGripInParams, context: ExecutionContext
     ) -> SkillResult:
         robot_executor = context.get_executor("robot")
-        success = await robot_executor.gripper_grip_in(
+        success, execution_meta = await robot_executor.gripper_grip_in(
             task_name=params.task_name,
             hold_force=params.hold_force,
             module_name=params.module_name,
@@ -80,6 +80,7 @@ class GripperGripInSkill(Skill[GripperGripInParams]):
                     "command": "g_GripIn",
                     "task_name": params.task_name,
                     "hold_force": params.hold_force,
+                    **execution_meta,
                 }
             )
         return SkillResult.fail(
@@ -91,6 +92,7 @@ class GripperGripInSkill(Skill[GripperGripInParams]):
                 "command": "g_GripIn",
                 "task_name": params.task_name,
                 "hold_force": params.hold_force,
+                **execution_meta,
             },
         )
 
