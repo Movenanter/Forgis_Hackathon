@@ -1,0 +1,110 @@
+{
+  "_meta": {
+    "description": "Workspace registry — calibrated pick positions in the robot cell. Positions in mm, angles in degrees.",
+    "naming_convention": "Locations are prefixed with the arm that owns them: right_ or left_. This is critical for YuMi — each arm has its own reachable workspace.",
+    "external_axes_note": "9000000000 = axis not used (ABB convention)"
+  },
+
+  "locations": {
+
+    "right_home": {
+      "description": "Safe home position for the right arm (T_ROB_R)",
+      "type": "home",
+      "arm": "T_ROB_R",
+      "poses": {
+        "home": {
+          "motion_type": "joint",
+          "target_joints_deg": [10.0, -100.0, 30.0, 0.0, 75.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v400",
+          "zone": "fine"
+        }
+      }
+    },
+
+    "left_home": {
+      "description": "Safe home position for the left arm (T_ROB_L)",
+      "type": "home",
+      "arm": "T_ROB_L",
+      "poses": {
+        "home": {
+          "motion_type": "joint",
+          "target_joints_deg": [-10.0, -100.0, 30.0, 0.0, 35.0, 0.0],
+          "external_axes": [40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v400",
+          "zone": "fine"
+        }
+      }
+    },
+
+    "right_A": {
+      "description": "Pick position A — right arm (T_ROB_R). CALIBRATE: replace position_mm with real measured values.",
+      "type": "pick_zone",
+      "arm": "T_ROB_R",
+      "poses": {
+        "approach": {
+          "motion_type": "linear",
+          "position_mm": [350.0, 100.0, 300.0],
+          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
+          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "speed": "v200",
+          "zone": "z10"
+        },
+        "interact": {
+          "motion_type": "linear",
+          "position_mm": [350.0, 100.0, 150.0],
+          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
+          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "speed": "v100",
+          "zone": "fine"
+        },
+        "retreat": {
+          "motion_type": "linear",
+          "position_mm": [350.0, 100.0, 300.0],
+          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
+          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "speed": "v200",
+          "zone": "z10"
+        }
+      }
+    },
+
+    "right_B": {
+      "description": "Pick position B — right arm (T_ROB_R). CALIBRATE: replace position_mm with real measured values.",
+      "type": "pick_zone",
+      "arm": "T_ROB_R",
+      "poses": {
+        "approach": {
+          "motion_type": "linear",
+          "position_mm": [450.0, -100.0, 300.0],
+          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
+          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "speed": "v200",
+          "zone": "z10"
+        },
+        "interact": {
+          "motion_type": "linear",
+          "position_mm": [450.0, -100.0, 150.0],
+          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
+          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "speed": "v100",
+          "zone": "fine"
+        },
+        "retreat": {
+          "motion_type": "linear",
+          "position_mm": [450.0, -100.0, 300.0],
+          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
+          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "speed": "v200",
+          "zone": "z10"
+        }
+      }
+    }
+
+  },
+
+  "gripper_config": {
+    "open_position": 20.0,
+    "hold_force": 10.0
+  }
+}
