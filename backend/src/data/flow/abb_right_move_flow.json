@@ -1,0 +1,84 @@
+{
+  "id": "abb_right_move_flow",
+  "name": "ABB Right Arm Pose Catalog Demo",
+  "initial_state": "run_right_arm_move",
+  "loop": false,
+  "variables": {},
+  "states": [
+    {
+      "name": "run_right_arm_move",
+      "steps": [
+        {
+          "id": "step_jSafeRight",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [10.0, -100.0, 30.0, 0.0, 75.0, 0.0],
+            "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine",
+            "tool": "tool0",
+            "wobj": "wobj0",
+            "stop_before": true,
+            "unload_after": false
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeRookStartingPositionRight",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-12.0, -92.0, 48.0, 55.0, 65.0, 15.0],
+            "external_axes": [-55.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeEdgeRight",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-10.0, -100.0, 30.0, 0.0, 35.0, 0.0],
+            "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jGraveyardRight",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [8.0, -70.0, 28.0, -20.0, 55.0, 0.0],
+            "external_axes": [-45.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        },
+        {
+          "id": "step_jSafeHandBackR",
+          "skill": "move_joint",
+          "executor": "robot",
+          "params": {
+            "target_joints_deg": [-10.0, -100.0, 20.0, 0.0, 80.0, 0.0],
+            "external_axes": [-65.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+            "task_name": "T_ROB_R",
+            "speed": "v400",
+            "zone": "fine"
+          },
+          "timeout_ms": 60000
+        }
+      ]
+    }
+  ],
+  "transitions": []
+}

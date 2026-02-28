@@ -1,0 +1,3 @@
+[submodule "src/BETR-XP-LLM"]
+	path = src/BETR-XP-LLM
+	url = https://github.com/jstyrud/BETR-XP-LLM.git
