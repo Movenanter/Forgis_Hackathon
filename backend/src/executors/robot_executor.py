@@ -81,6 +81,31 @@ class RobotExecutor(Executor):
                 return "MyModule_R", "my_proc_r"
         return module_name, proc_name
 
+    @staticmethod
+    def _resolve_gripper_entrypoint(
+        task_name: str,
+        module_name: str,
+        proc_name: str,
+        proc_base: str,
+    ) -> tuple[str, str]:
+        """
+        Resolve dedicated RAPID module/proc names for gripper commands.
+
+        Gripper commands intentionally avoid the generic MyModule/my_proc naming
+        used by motion skills to prevent accidental execution of stale motion
+        procedures when RAPID modules are reused.
+        """
+        if (
+            (module_name == "MyModule" and proc_name == "my_proc")
+            or (module_name == "GripperModule" and proc_name == proc_base)
+        ):
+            if task_name == "T_ROB_L":
+                return "GripperModule_L", f"{proc_base}_l"
+            if task_name == "T_ROB_R":
+                return "GripperModule_R", f"{proc_base}_r"
+            return "GripperModule", proc_base
+        return module_name, proc_name
+
     async def move_joint(
         self,
         target_rad: Optional[list[float]] = None,
@@ -299,8 +324,11 @@ class RobotExecutor(Executor):
         if not hasattr(self._robot, "gripper_init"):
             logger.error("RobotExecutor: Robot node does not support gripper_init")
             return False
-        resolved_module_name, resolved_proc_name = self._resolve_rapid_entrypoint(
-            task_name, module_name, proc_name
+        resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
+            task_name,
+            module_name,
+            proc_name,
+            "g_init_proc",
         )
         return bool(
             self._robot.gripper_init(  # type: ignore[attr-defined]
@@ -328,8 +356,11 @@ class RobotExecutor(Executor):
         if not hasattr(self._robot, "gripper_move_to"):
             logger.error("RobotExecutor: Robot node does not support gripper_move_to")
             return False
-        resolved_module_name, resolved_proc_name = self._resolve_rapid_entrypoint(
-            task_name, module_name, proc_name
+        resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
+            task_name,
+            module_name,
+            proc_name,
+            "g_move_to_proc",
         )
         return bool(
             self._robot.gripper_move_to(  # type: ignore[attr-defined]
@@ -356,8 +387,11 @@ class RobotExecutor(Executor):
         if not hasattr(self._robot, "gripper_grip_in"):
             logger.error("RobotExecutor: Robot node does not support gripper_grip_in")
             return False
-        resolved_module_name, resolved_proc_name = self._resolve_rapid_entrypoint(
-            task_name, module_name, proc_name
+        resolved_module_name, resolved_proc_name = self._resolve_gripper_entrypoint(
+            task_name,
+            module_name,
+            proc_name,
+            "g_grip_in_proc",
         )
         return bool(
             self._robot.gripper_grip_in(  # type: ignore[attr-defined]

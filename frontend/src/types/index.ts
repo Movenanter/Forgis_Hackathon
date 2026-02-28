@@ -31,6 +31,8 @@ export interface Flow {
   loop?: boolean;
   nodes: FlowNode[];
   edges: FlowEdge[];
+  activeStartNodeId?: string;
+  activeEndNodeId?: string;
 }
 
 export type FlowSource = "template" | "temporary" | "saved";
@@ -71,13 +73,40 @@ export interface SelectedStep {
   step: FlowStep;
 }
 
+export type StepIdentityChangeHandler = (
+  nodeId: string,
+  stepId: string,
+  skill: string,
+  executor: string,
+  params?: Record<string, unknown>,
+) => void;
+
 // ── Skill metadata (from backend /api/skills) ──────────────
 
 export interface SkillInfo {
   name: string;
   executor_type: string;
   description: string;
-  params_schema: Record<string, unknown>;
+  params_schema: JsonSchema;
+}
+
+export interface JsonSchema {
+  type?: string | string[];
+  title?: string;
+  description?: string;
+  default?: unknown;
+  enum?: unknown[];
+  required?: string[];
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema | JsonSchema[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  anyOf?: JsonSchema[];
+  oneOf?: JsonSchema[];
 }
 
 // ── Node creator (UI-only) ──────────────────────────────────

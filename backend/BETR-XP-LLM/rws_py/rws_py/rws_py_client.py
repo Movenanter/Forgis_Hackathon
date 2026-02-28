@@ -4,7 +4,12 @@ from typing import Callable, Dict, List, Optional
 
 import numpy as np
 
-from _version import __version__
+try:
+    from _version import __version__
+except ModuleNotFoundError:
+    # Editable installs in this monorepo layout do not always expose top-level
+    # _version.py on sys.path; keep runtime usable by falling back.
+    __version__ = "unknown"
 from rws_py.rest_client import RESTClient
 from rws_py.rws_config import RWSConfig
 from rws_py.rws_subscriber import RWSSubscriber, SubscriptionInfo

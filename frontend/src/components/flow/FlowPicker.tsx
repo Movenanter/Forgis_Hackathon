@@ -18,6 +18,12 @@ interface FlowPickerProps {
   onCreateTemporary: () => void;
   onSaveCurrent: () => void;
   onDeleteSaved: (flowId: string) => void;
+  startNodes?: Array<{ id: string; label: string }>;
+  endNodes?: Array<{ id: string; label: string }>;
+  activeStartNodeId?: string;
+  activeEndNodeId?: string;
+  onSelectActiveStart?: (nodeId: string) => void;
+  onSelectActiveEnd?: (nodeId: string) => void;
 }
 
 function itemKey(item: FlowListItem): string {
@@ -33,6 +39,12 @@ export function FlowPicker({
   onCreateTemporary,
   onSaveCurrent,
   onDeleteSaved,
+  startNodes = [],
+  endNodes = [],
+  activeStartNodeId,
+  activeEndNodeId,
+  onSelectActiveStart,
+  onSelectActiveEnd,
 }: FlowPickerProps) {
   const templateItems = items.filter((i) => i.source === "template");
   const temporaryItems = items.filter((i) => i.source === "temporary");
@@ -123,6 +135,46 @@ export function FlowPicker({
       {isTemporary && (
         <span className="forgis-text-caption text-amber-500 uppercase tracking-wide">Unsaved temporary flow</span>
       )}
+
+      <div className="ml-auto flex items-center gap-2">
+        <span className="forgis-text-caption text-muted-foreground uppercase tracking-wide">Active Start</span>
+        <div className="min-w-[170px]">
+          <Select
+            value={activeStartNodeId}
+            onValueChange={(value) => onSelectActiveStart?.(value)}
+          >
+            <SelectTrigger className="h-8 forgis-text-detail text-[var(--gunmetal-50)]">
+              <SelectValue placeholder="Pick start" />
+            </SelectTrigger>
+            <SelectContent>
+              {startNodes.map((node) => (
+                <SelectItem key={node.id} value={node.id}>
+                  {node.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <span className="forgis-text-caption text-muted-foreground uppercase tracking-wide">Active End</span>
+        <div className="min-w-[170px]">
+          <Select
+            value={activeEndNodeId}
+            onValueChange={(value) => onSelectActiveEnd?.(value)}
+          >
+            <SelectTrigger className="h-8 forgis-text-detail text-[var(--gunmetal-50)]">
+              <SelectValue placeholder="Pick end" />
+            </SelectTrigger>
+            <SelectContent>
+              {endNodes.map((node) => (
+                <SelectItem key={node.id} value={node.id}>
+                  {node.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,15 +1,16 @@
 import { useEffect, useRef } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Copy, Pencil, Trash2 } from "lucide-react";
 
 interface NodeContextMenuProps {
   nodeId: string;
   position: { x: number; y: number };
   onRename: (nodeId: string) => void;
+  onDuplicate: (nodeId: string) => void;
   onDelete: (nodeId: string) => void;
   onClose: () => void;
 }
 
-export function NodeContextMenu({ nodeId, position, onRename, onDelete, onClose }: NodeContextMenuProps) {
+export function NodeContextMenu({ nodeId, position, onRename, onDuplicate, onDelete, onClose }: NodeContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export function NodeContextMenu({ nodeId, position, onRename, onDelete, onClose 
 
   const items = [
     { label: "Rename", icon: Pencil, action: () => { onRename(nodeId); onClose(); } },
+    { label: "Duplicate", icon: Copy, action: () => { onDuplicate(nodeId); onClose(); } },
     { label: "Delete", icon: Trash2, action: () => { onDelete(nodeId); onClose(); }, danger: true },
   ];
 

@@ -21,6 +21,8 @@ export type ExecNodeData = {
   onSelectStep?: (nodeId: string, step: FlowStep) => void;
   onDeleteNode?: (nodeId: string) => void;
   onRenameNode?: (nodeId: string, label: string) => void;
+  onDropSkillToNode?: (nodeId: string, skill: string, executor: string) => void;
+  onMoveStep?: (sourceNodeId: string, targetNodeId: string, stepId: string, targetIndex?: number) => void;
   triggerRename?: boolean;
   [key: string]: unknown;
 };
@@ -71,6 +73,8 @@ export function toReactFlowNodes(
   onSelectStep?: (nodeId: string, step: FlowStep) => void,
   onDeleteNode?: (nodeId: string) => void,
   onRenameNode?: (nodeId: string, label: string) => void,
+  onDropSkillToNode?: (nodeId: string, skill: string, executor: string) => void,
+  onMoveStep?: (sourceNodeId: string, targetNodeId: string, stepId: string, targetIndex?: number) => void,
 ): ExecNode[] {
   return flow.nodes.map((n) => ({
     id: n.id,
@@ -87,6 +91,8 @@ export function toReactFlowNodes(
       onSelectStep,
       onDeleteNode,
       onRenameNode,
+      onDropSkillToNode,
+      onMoveStep,
     },
   }));
 }
