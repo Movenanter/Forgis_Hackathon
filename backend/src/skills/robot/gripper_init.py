@@ -72,7 +72,7 @@ class GripperInitSkill(Skill[GripperInitParams]):
         self, params: GripperInitParams, context: ExecutionContext
     ) -> SkillResult:
         robot_executor = context.get_executor("robot")
-        success = await robot_executor.gripper_init(
+        success, execution_meta = await robot_executor.gripper_init(
             task_name=params.task_name,
             max_speed=params.max_speed,
             hold_force=params.hold_force,
@@ -88,6 +88,7 @@ class GripperInitSkill(Skill[GripperInitParams]):
                     "task_name": params.task_name,
                     "max_speed": params.max_speed,
                     "hold_force": params.hold_force,
+                    **execution_meta,
                 }
             )
         return SkillResult.fail(
@@ -100,6 +101,7 @@ class GripperInitSkill(Skill[GripperInitParams]):
                 "task_name": params.task_name,
                 "max_speed": params.max_speed,
                 "hold_force": params.hold_force,
+                **execution_meta,
             },
         )
 

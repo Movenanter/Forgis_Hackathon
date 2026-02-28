@@ -35,6 +35,7 @@ class ABBNode(Node):
 
     def __init__(self) -> None:
         super().__init__("abb_node")
+        self._last_rapid_error: Optional[str] = None
 
         # Connection parameters (similar to yumi_control.py)
         self.declare_parameter("robot_ip", "192.168.125.1")
@@ -204,11 +205,19 @@ class ABBNode(Node):
         task_name: str,
         module_name: str,
         proc_name: str,
+        command_name: Optional[str] = None,
         stop_before: bool = True,
         unload_after: bool = False,
     ) -> bool:
         logger = self.get_logger()
+        cmd_label = command_name or "rapid_command"
+        self._last_rapid_error = None
         try:
+            logger.info(
+                f"[ABB_SKILL] Running {cmd_label} "
+                f"(task={task_name}, module={module_name}, proc={proc_name}, "
+                f"stop_before={stop_before}, unload_after={unload_after})"
+            )
             with self._open_rws() as rws:
                 if stop_before:
                     rws.rapid_stop_execution()
@@ -220,10 +229,11 @@ class ABBNode(Node):
                     task_name=task_name,
                 )
             if not ok:
-                logger.error(
-                    "[ABB_SKILL] RAPID execution returned False "
-                    f"(task={task_name}, module={module_name}, proc={proc_name})"
+                self._last_rapid_error = (
+                    f"{cmd_label} execution returned False for "
+                    f"task={task_name}, module={module_name}, proc={proc_name}"
                 )
+                logger.error(f"[ABB_SKILL] {self._last_rapid_error}")
                 return False
             logger.info(
                 "[ABB_SKILL] RAPID execution succeeded "
@@ -231,8 +241,15 @@ class ABBNode(Node):
             )
             return True
         except Exception as e:
-            logger.error(f"[ABB_SKILL] RAPID execution failed ({task_name}): {e}")
+            self._last_rapid_error = (
+                f"{cmd_label} failed for task={task_name}, module={module_name}, "
+                f"proc={proc_name}: {e}"
+            )
+            logger.error(f"[ABB_SKILL] {self._last_rapid_error}")
             return False
+
+    def get_last_rapid_error(self) -> Optional[str]:
+        return self._last_rapid_error
 
     def move_abs_j(
         self,
@@ -334,6 +351,7 @@ class ABBNode(Node):
             task_name=task_name,
             module_name=module_name,
             proc_name=proc_name,
+            command_name="g_init",
             stop_before=stop_before,
             unload_after=unload_after,
         )
@@ -358,6 +376,7 @@ class ABBNode(Node):
             task_name=task_name,
             module_name=module_name,
             proc_name=proc_name,
+            command_name="g_MoveTo",
             stop_before=stop_before,
             unload_after=unload_after,
         )
@@ -382,6 +401,7 @@ class ABBNode(Node):
             task_name=task_name,
             module_name=module_name,
             proc_name=proc_name,
+            command_name="g_GripIn",
             stop_before=stop_before,
             unload_after=unload_after,
         )
