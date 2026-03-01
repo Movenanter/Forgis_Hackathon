@@ -357,13 +357,15 @@ class ABBNode(Node):
         start_ts = time.monotonic()
         max_attempts = 2
         retry_backoff_s = 0.3
+        force_stop_before = False
 
         for attempt in range(1, max_attempts + 1):
             try:
+                should_stop_before = stop_before or force_stop_before
                 logger.info(
                     f"[ABB_SKILL] Running {cmd_label} "
                     f"(attempt={attempt}/{max_attempts}, task={task_name}, module={module_name}, proc={proc_name}, "
-                    f"stop_before={stop_before}, unload_after={unload_after})"
+                    f"stop_before={should_stop_before}, unload_after={unload_after})"
                 )
                 logger.info(
                     "[ABB_SKILL] RAPID source "
@@ -371,8 +373,17 @@ class ABBNode(Node):
                 )
                 with self._rws_lock:
                     with self._open_rws() as rws:
-                        if stop_before:
+                        pre_running = bool(rws.is_rapid_running)
+                        logger.info(
+                            "[ABB_SKILL] Pre-exec state "
+                            f"(task={task_name}, module={module_name}, proc={proc_name}, "
+                            f"rapid_running={pre_running}, controller_state={getattr(rws.controller_state, 'name', None)}, "
+                            f"op_mode={getattr(rws.controller_operation_mode, 'name', None)})"
+                        )
+                        if should_stop_before:
                             rws.rapid_stop_execution()
+                            # Let controller settle before new start to avoid execution-state race.
+                            time.sleep(0.15)
                         ok = rws.execute_rapid_program(
                             program,
                             module_name=module_name,
@@ -384,7 +395,8 @@ class ABBNode(Node):
                     logger.info(
                         "[ABB_SKILL] RAPID execution succeeded "
                         f"(task={task_name}, module={module_name}, proc={proc_name}, "
-                        f"attempt={attempt}/{max_attempts}, elapsed={time.monotonic() - start_ts:.2f}s)"
+                        f"attempt={attempt}/{max_attempts}, unload_after={unload_after}, "
+                        f"elapsed={time.monotonic() - start_ts:.2f}s)"
                     )
                     return True
 
@@ -403,9 +415,13 @@ class ABBNode(Node):
                 )
 
             if attempt < max_attempts and self._should_retry_rapid_start(error_message):
+                is_exec_state = self._is_exec_state_error(error_message)
+                if is_exec_state:
+                    force_stop_before = True
                 logger.warning(
                     f"[ABB_SKILL] {error_message}; retrying in {retry_backoff_s:.2f}s "
-                    f"({attempt + 1}/{max_attempts})"
+                    f"({attempt + 1}/{max_attempts}, task={task_name}, module={module_name}, "
+                    f"proc={proc_name}, unload_after={unload_after}, force_stop_before={force_stop_before})"
                 )
                 time.sleep(retry_backoff_s)
                 continue
@@ -416,7 +432,10 @@ class ABBNode(Node):
                 error_message = f"{error_message}; recent_elog={elog_msg}"
 
             self._last_rapid_error = error_message
-            logger.error(f"[ABB_SKILL] {self._last_rapid_error}")
+            logger.error(
+                f"[ABB_SKILL] {self._last_rapid_error} "
+                f"(task={task_name}, module={module_name}, proc={proc_name}, unload_after={unload_after})"
+            )
             return False
 
         return False
@@ -427,7 +446,18 @@ class ABBNode(Node):
             return True
         if "execution returned false" in text and "rapid_running=false" in text:
             return True
+        if self._is_exec_state_error(error_message):
+            return True
         return False
+
+    @staticmethod
+    def _is_exec_state_error(error_message: str) -> bool:
+        text = (error_message or "").lower()
+        return (
+            "sys_ctrl_e_exec_state" in text
+            or "operation is illegal in current execution state" in text
+            or "failed to start rapid execution" in text
+        )
 
     def get_last_rapid_error(self) -> Optional[str]:
         return self._last_rapid_error

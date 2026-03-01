@@ -69,6 +69,62 @@ Flow control endpoints:
 - ABB connection params: `robot_ip`, `robot_port`, `robot_user`, `robot_password`
 - ABB task names in flows/scripts should match your controller (`T_ROB_L`, `T_ROB_R`)
 
+## Deterministic Module Cleanup Workflow
+
+Use these commands when you want the same RAPID module names to be reused every run and avoid stale module buildup.
+
+1. **Cleanup both tasks before a run**
+
+```bash
+docker compose exec backend bash -lc "source /opt/ros/humble/setup.bash && cd /app/src && python -m workspace.clean_modules --ip $ROBOT_IP --port $ROBOT_PORT --user \"$ROBOT_USER\" --password \"$ROBOT_PASSWORD\" --rw-version 6"
+```
+
+2. **Cleanup one task only (optional)**
+
+```bash
+docker compose exec backend bash -lc "source /opt/ros/humble/setup.bash && cd /app/src && python -m workspace.clean_modules --task T_ROB_R --ip $ROBOT_IP --port $ROBOT_PORT --user \"$ROBOT_USER\" --password \"$ROBOT_PASSWORD\" --rw-version 6"
+```
+
+3. **Start gripper flow test**
+
+```bash
+curl -X POST http://localhost:8000/api/flows/abb_gripper_skill_test_flow/start -H "Content-Type: application/json" -d "{}"
+```
+
+4. **Confirm deterministic behavior in logs**
+
+```bash
+docker compose logs -f backend
+```
+
+Expected: gripper commands run with stable single-module naming (`GripperModule`, `g_*_proc`) and unload behavior is logged per attempt.
+
+## Troubleshooting RWS Mode/Auth Mismatch
+
+If cleanup fails with login timeout or authentication errors:
+
+- Verify you are using the same connection profile as runtime (`rw_version=6`, port `80`, same ABB user/password).
+- Retry cleanup with explicit flags:
+
+```bash
+python -m workspace.clean_modules --ip 192.168.125.1 --port 80 --user "Default User" --password "robotics" --rw-version 6
+```
+
+- If your controller uses a different RobotWare profile, override only `--rw-version` first and keep credentials unchanged.
+- Confirm controller/network preconditions: ethernet connected, reachable IP, controller in `AUTO` when executing motion/gripper flow.
+
+## Troubleshooting SYS_CTRL_E_EXEC_STATE
+
+If backend logs show `SYS_CTRL_E_EXEC_STATE` (`Operation is illegal in current execution state`), the controller usually received a RAPID start while still transitioning from a previous start/stop.
+
+- Ensure flow steps run with `stop_before=true` for gripper test templates (now default in provided test flows).
+- Avoid launching overlapping flow starts from UI/API while a flow is active.
+- If this appears after code changes, restart backend to load latest ABB execution-state guard logic:
+
+```bash
+docker compose restart backend
+```
+
 ## Required Environment Variables
 
 Set these in `.env` (used by `docker-compose.yml`) before running live ABB commands:
