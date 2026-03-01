@@ -16,7 +16,7 @@ class GripperGripInParams(BaseModel):
         description="ABB task name (for example T_ROB_L or T_ROB_R)",
     )
     hold_force: float = Field(
-        default=10.0,
+        default=8.0,
         ge=0.1,
         le=100.0,
         description="Hold force for g_GripIn (RAPID \\holdForce)",

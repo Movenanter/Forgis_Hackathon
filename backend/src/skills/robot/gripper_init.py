@@ -22,7 +22,7 @@ class GripperInitParams(BaseModel):
         description="g_init max speed (RAPID \\maxSpd)",
     )
     hold_force: float = Field(
-        default=10.0,
+        default=8.0,
         ge=0.1,
         le=100.0,
         description="g_init hold force (RAPID \\holdForce)",

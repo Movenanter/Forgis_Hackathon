@@ -641,6 +641,50 @@ class ABBNode(Node):
             unload_after=unload_after,
         )
 
+    def get_gripper_position(self, task_name: str = "T_ROB_R") -> Optional[float]:
+        """Read current gripper jaw opening in mm via RAPID g_GetActualPos().
+
+        Runs a small RAPID module that stores the gripper position in a PERS
+        variable, then reads it back via the RWS symbol API.
+
+        Returns:
+            Jaw position in mm, or None if the read failed.
+        """
+        module_name = "GripperPosReadModule"
+        proc_name = "gripper_read_pos_proc"
+        var_name = "gripper_pos_val"
+        program = (
+            f"MODULE {module_name}\n"
+            f"    PERS num {var_name} := 0;\n"
+            f"    PROC {proc_name}()\n"
+            f"        {var_name} := g_GetActualPos();\n"
+            f"    ENDPROC\n"
+            f"ENDMODULE\n"
+        )
+        logger = self.get_logger()
+        try:
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    rws.rapid_stop_execution()
+                    time.sleep(0.15)
+                    ok = rws.execute_rapid_program(
+                        program,
+                        module_name=module_name,
+                        proc_name=proc_name,
+                        unload_after=False,  # keep loaded so symbol is readable
+                        task_name=task_name,
+                    )
+                    if not ok:
+                        logger.warning(
+                            f"ABBNode: gripper position RAPID execution failed for {task_name}"
+                        )
+                        return None
+                    val_str = rws.rapid_get_symbol(module_name, var_name, task_name)
+                    return float(val_str)
+        except Exception as exc:
+            logger.error(f"ABBNode: get_gripper_position failed: {exc}")
+            return None
+
     # ----------------- RWS / RAPID integration -----------------
 
     def _get_connection_params(self) -> tuple[str, int, str, str]:

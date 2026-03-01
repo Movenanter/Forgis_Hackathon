@@ -487,6 +487,24 @@ class RobotExecutor(Executor):
             command_kwargs={},
         )
 
+    async def get_gripper_position(self, task_name: str = "T_ROB_R") -> tuple[bool, dict]:
+        """Read the current gripper jaw opening in mm.
+
+        Returns:
+            (True, {"position": <mm>, "task_name": <str>}) on success
+            (False, {"error": <str>, "position": None})    on failure
+        """
+        method = getattr(self._robot, "get_gripper_position", None)
+        if not callable(method):
+            return False, {
+                "error": "Robot node does not support get_gripper_position",
+                "position": None,
+            }
+        position = method(task_name=task_name)
+        if position is None:
+            return False, {"error": "Failed to read gripper position", "position": None}
+        return True, {"position": position, "task_name": task_name}
+
     def get_joint_positions_deg(self) -> Optional[list[float]]:
         """Get current joint positions in degrees."""
         return self._robot.get_joint_positions_deg()

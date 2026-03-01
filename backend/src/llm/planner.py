@@ -248,6 +248,11 @@ Each element must be exactly one of:
 
 Use ONLY the location names listed below. Do not invent new locations.
 
+IMPORTANT: Every "pick" action automatically includes grip verification and retry.
+After gripping, the robot reads its own gripper jaw position. If the jaw closed on
+air (no part detected), it retreats and retries automatically — no extra actions
+needed from you. Just output a normal pick action.
+
 If the instruction is ambiguous or references a location you cannot map,
 respond with a short clarification question as plain text (NOT JSON).
 

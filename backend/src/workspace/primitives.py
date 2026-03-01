@@ -14,9 +14,17 @@ Usage:
     steps = pick("right_A", get_registry())
     # → [move_joint(approach), gripper_move_to(open), move_joint(interact),
     #     gripper_grip_in(grip),  move_joint(retreat)]
+
+Grip-verified pick (used by compiler for the retry-loop story):
+    pre  = pick_pre("right_A", registry)   # approach → open → interact → grip → read_pos
+    miss = pick_retreat("right_A", registry)  # retreat to approach position for retry
 """
 
 from .registry import WorkspaceRegistry
+
+# Minimum gripper jaw opening (mm) required to consider a grip successful.
+# ABB Smart Gripper returns ~0 when closed on air, >0 when holding a part.
+GRIP_THRESHOLD_MM = 3.0
 
 
 def _step(step_id: str, skill: str, params: dict, timeout_ms: int = 30000) -> dict:
@@ -32,7 +40,7 @@ def _step(step_id: str, skill: str, params: dict, timeout_ms: int = 30000) -> di
 
 def pick(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> list[dict]:
     """
-    Expand a pick action into concrete skill steps.
+    Expand a pick action into concrete skill steps (no grip verification).
 
     Template:
         1. move_joint      → approach pose (safe position above target)
@@ -55,6 +63,63 @@ def pick(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> lis
         _step(f"{p}_interact", "move_joint",      registry.resolve_pose(location, "interact"),  timeout_ms=60000),
         _step(f"{p}_grip",     "gripper_grip_in", {"hold_force": registry.get_gripper_hold_force(), "task_name": arm}, timeout_ms=15000),
         _step(f"{p}_retreat",  "move_joint",      registry.resolve_pose(location, "retreat"),   timeout_ms=60000),
+    ]
+
+
+def pick_pre(
+    location: str,
+    registry: WorkspaceRegistry,
+    *,
+    prefix: str = "",
+    grip_check_var: str = "grip_check",
+) -> list[dict]:
+    """
+    First half of a grip-verified pick: approach → open → interact → grip → read_pos.
+
+    The last step (read_gripper_position) stores its result in ``grip_check_var`` so
+    that the compiler can add a conditional transition:
+        "{{grip_check.position}} > GRIP_THRESHOLD_MM"  → success → place
+        sequential fallback                             → miss    → pick_retreat + retry
+
+    The read step uses error_handling="skip" so that a failed RWS read is treated
+    as a miss (grip_check variable stays unset → condition evaluates to False).
+    """
+    arm = registry.get_location(location)["arm"]
+    p = prefix or f"pick_{location}"
+
+    read_step = _step(
+        f"{p}_readpos",
+        "read_gripper_position",
+        {"task_name": arm},
+        timeout_ms=10000,
+    )
+    read_step["store_result"] = grip_check_var
+    read_step["error_handling"] = {"strategy": "skip"}  # treat read failure as miss
+
+    return [
+        _step(f"{p}_approach", "move_joint",          registry.resolve_pose(location, "approach"), timeout_ms=60000),
+        _step(f"{p}_open",     "gripper_move_to",     {"position": registry.get_gripper_open_position(), "task_name": arm}, timeout_ms=15000),
+        _step(f"{p}_interact", "move_joint",          registry.resolve_pose(location, "interact"),  timeout_ms=60000),
+        _step(f"{p}_grip",     "gripper_grip_in",     {"hold_force": registry.get_gripper_hold_force(), "task_name": arm}, timeout_ms=15000),
+        read_step,
+    ]
+
+
+def pick_retreat(
+    location: str,
+    registry: WorkspaceRegistry,
+    *,
+    prefix: str = "",
+) -> list[dict]:
+    """
+    Recovery retreat for a missed pick: move back to approach position.
+
+    Used as the retry state in the compiler's grip-verification loop.
+    The compiler sequences this back to the pick_pre state for another attempt.
+    """
+    p = prefix or f"pick_{location}_retry"
+    return [
+        _step(f"{p}_retreat", "move_joint", registry.resolve_pose(location, "retreat"), timeout_ms=60000),
     ]
 
 
