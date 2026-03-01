@@ -14,7 +14,7 @@
       "poses": {
         "home": {
           "motion_type": "joint",
-          "target_joints_deg": [10.0, -100.0, 30.0, 0.0, 75.0, 0.0],
+          "target_joints_deg": [-10.0, -100.0, 20.0, 0.0, 80.0, 0.0],
           "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v400",
           "zone": "fine"
@@ -29,7 +29,7 @@
       "poses": {
         "home": {
           "motion_type": "joint",
-          "target_joints_deg": [-10.0, -100.0, 30.0, 0.0, 35.0, 0.0],
+          "target_joints_deg": [-10.0, -100.0, 20.0, 0.0, 80.0, 0.0],
           "external_axes": [40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v400",
           "zone": "fine"
@@ -44,7 +44,7 @@
       "poses": {
         "approach": {
           "motion_type": "linear",
-          "position_mm": [350.0, 100.0, 300.0],
+          "position_mm": [430.0, -210.0, 250.0],
           "orientation_quat": [1.0, 0.0, 0.0, 0.0],
           "confdata": [0.0, 0.0, 0.0, 0.0],
           "speed": "v200",
@@ -52,7 +52,7 @@
         },
         "interact": {
           "motion_type": "linear",
-          "position_mm": [350.0, 100.0, 150.0],
+          "position_mm": [350.0, -210.0, 150.0],
           "orientation_quat": [1.0, 0.0, 0.0, 0.0],
           "confdata": [0.0, 0.0, 0.0, 0.0],
           "speed": "v100",
@@ -60,7 +60,7 @@
         },
         "retreat": {
           "motion_type": "linear",
-          "position_mm": [350.0, 100.0, 300.0],
+          "position_mm": [430.0, -210.0, 250.0],
           "orientation_quat": [1.0, 0.0, 0.0, 0.0],
           "confdata": [0.0, 0.0, 0.0, 0.0],
           "speed": "v200",
@@ -76,7 +76,7 @@
       "poses": {
         "approach": {
           "motion_type": "linear",
-          "position_mm": [450.0, -100.0, 300.0],
+          "position_mm": [310.0, -320.0, 190.0],
           "orientation_quat": [1.0, 0.0, 0.0, 0.0],
           "confdata": [0.0, 0.0, 0.0, 0.0],
           "speed": "v200",
@@ -84,7 +84,7 @@
         },
         "interact": {
           "motion_type": "linear",
-          "position_mm": [450.0, -100.0, 150.0],
+          "position_mm": [310, -320.0, 120.0],
           "orientation_quat": [1.0, 0.0, 0.0, 0.0],
           "confdata": [0.0, 0.0, 0.0, 0.0],
           "speed": "v100",
@@ -92,7 +92,7 @@
         },
         "retreat": {
           "motion_type": "linear",
-          "position_mm": [450.0, -100.0, 300.0],
+          "position_mm": [310.0, -320.0, 190.0],
           "orientation_quat": [1.0, 0.0, 0.0, 0.0],
           "confdata": [0.0, 0.0, 0.0, 0.0],
           "speed": "v200",
