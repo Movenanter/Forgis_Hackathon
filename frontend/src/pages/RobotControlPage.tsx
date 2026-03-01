@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TopBar } from "@/components/layout/Topbar";
 import { CoderSidebar } from "@/components/chat/CoderSidebar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
@@ -16,8 +16,14 @@ import {
 import { useFlowGeneration } from "@/hooks/useFlowGeneration";
 import { useFlowExecution } from "@/hooks/useFlowExecution";
 import { useSkills } from "@/hooks/useSkills";
+import {
+  captureCameraSnapshot,
+  getCameraState,
+  startCameraStream,
+  stopCameraStream,
+} from "@/api/cameraApi";
 import { canonicalizeSkillName, collectDefaultParams } from "@/services/skillSchemaService";
-import type { SelectedStep } from "@/types";
+import type { SelectedStep, ServerMessage } from "@/types";
 
 export function RobotControlPage() {
   const {
@@ -46,9 +52,32 @@ export function RobotControlPage() {
     saveCurrentFlow,
     deleteSavedFlow,
     executionFlowId,
-    setSelectedFlowId,
   } = useFlowGeneration();
-  const { flowStatus, nodeStates, finishing, startFlow, pauseFlow, resumeFlow, finishFlow, resetFlow } = useFlowExecution(flow, executionFlowId);
+  const [cameraConnected, setCameraConnected] = useState(false);
+  const [cameraStreaming, setCameraStreaming] = useState(false);
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [latestFrameDataUrl, setLatestFrameDataUrl] = useState<string | null>(null);
+  const [latestFrameSize, setLatestFrameSize] = useState<{ width: number; height: number } | null>(null);
+  const [lastCaptureId, setLastCaptureId] = useState<string | null>(null);
+
+  const handleServerEvent = useCallback((msg: ServerMessage) => {
+    if (msg.type === "camera_frame") {
+      setLatestFrameDataUrl(`data:image/jpeg;base64,${msg.frame}`);
+      setLatestFrameSize({ width: msg.width, height: msg.height });
+    }
+  }, []);
+
+  const {
+    flowStatus,
+    nodeStates,
+    finishing,
+    startFlow,
+    pauseFlow,
+    resumeFlow,
+    finishFlow,
+    resetFlow,
+    ensureSocketConnected,
+  } = useFlowExecution(flow, executionFlowId, handleServerEvent);
   const { skills, skillsByName, skillsError, refreshSkills } = useSkills();
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);
@@ -58,6 +87,64 @@ export function RobotControlPage() {
       skillsByName[selectedStep.step.skill] ??
       skills.find((entry) => entry.name.trim().toLowerCase() === selectedStep.step.skill.trim().toLowerCase())
     : undefined;
+
+  const refreshCameraState = useCallback(async () => {
+    try {
+      const state = await getCameraState();
+      setCameraConnected(state.connected);
+      setCameraStreaming(state.streaming);
+    } catch (error) {
+      console.error("Failed to refresh camera state:", error);
+      setCameraConnected(false);
+      setCameraStreaming(false);
+    }
+  }, []);
+
+  const handleStartCamera = useCallback(async () => {
+    setCameraBusy(true);
+    try {
+      await ensureSocketConnected();
+      await startCameraStream(10);
+      await refreshCameraState();
+    } catch (error) {
+      console.error("Failed to start camera stream:", error);
+      window.alert(error instanceof Error ? error.message : "Failed to start camera stream");
+    } finally {
+      setCameraBusy(false);
+    }
+  }, [ensureSocketConnected, refreshCameraState]);
+
+  const handleStopCamera = useCallback(async () => {
+    setCameraBusy(true);
+    try {
+      await stopCameraStream();
+      setLatestFrameDataUrl(null);
+      setLatestFrameSize(null);
+      await refreshCameraState();
+    } catch (error) {
+      console.error("Failed to stop camera stream:", error);
+      window.alert(error instanceof Error ? error.message : "Failed to stop camera stream");
+    } finally {
+      setCameraBusy(false);
+    }
+  }, [refreshCameraState]);
+
+  const handleCapture = useCallback(async () => {
+    setCameraBusy(true);
+    try {
+      const response = await captureCameraSnapshot(90);
+      setLastCaptureId(response.capture.capture_id);
+    } catch (error) {
+      console.error("Failed to capture camera snapshot:", error);
+      window.alert(error instanceof Error ? error.message : "Failed to capture snapshot");
+    } finally {
+      setCameraBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCameraState();
+  }, [refreshCameraState]);
   // Enable with: localStorage.setItem("debugSkillParams","1")
   if (typeof window !== "undefined" && window.localStorage.getItem("debugSkillParams") === "1" && selectedStep) {
     console.log("[selected-step-debug]", {
@@ -70,7 +157,7 @@ export function RobotControlPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background">
+    <div className="flex flex-col min-h-screen h-dvh overflow-hidden bg-background">
       <TopBar />
       <div className="flex items-center px-4 py-1.5 border-b border-border bg-card/80 backdrop-blur-panel">
         <Breadcrumb>
@@ -95,7 +182,7 @@ export function RobotControlPage() {
           </BreadcrumbList>
         </Breadcrumb>
       </div>
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         {selectedStep && (
           <div className="w-[360px] shrink-0 border-r border-border bg-card min-h-0 overflow-hidden flex flex-col">
             <ParameterEditor
@@ -178,6 +265,15 @@ export function RobotControlPage() {
               flow={flow}
               flowStatus={flowStatus}
               nodeStates={nodeStates}
+              cameraConnected={cameraConnected}
+              cameraStreaming={cameraStreaming}
+              cameraBusy={cameraBusy}
+              lastCaptureId={lastCaptureId}
+              latestFrameDataUrl={latestFrameDataUrl}
+              latestFrameSize={latestFrameSize}
+              onStartCamera={handleStartCamera}
+              onStopCamera={handleStopCamera}
+              onCaptureSnapshot={handleCapture}
               onStart={() => {
                 const validationError = validateForExecutionOrSave();
                 if (validationError) {

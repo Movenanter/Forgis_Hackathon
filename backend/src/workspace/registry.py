@@ -20,16 +20,38 @@ _REGISTRY_PATH = Path(__file__).parent.parent / "data" / "workspace" / "workspac
 
 class WorkspaceRegistry:
     def __init__(self, path: Path = _REGISTRY_PATH):
-        with open(path, "r") as f:
+        self._path = path
+        self._locations: dict = {}
+        self._gripper: dict = {}
+        self._last_loaded_mtime_ns: int | None = None
+        self._load()
+
+    def _load(self) -> None:
+        with open(self._path, "r") as f:
             data = json.load(f)
-        self._locations: dict = data["locations"]
-        self._gripper: dict = data.get("gripper_config", {})
+        self._locations = data["locations"]
+        self._gripper = data.get("gripper_config", {})
+        try:
+            self._last_loaded_mtime_ns = self._path.stat().st_mtime_ns
+        except OSError:
+            self._last_loaded_mtime_ns = None
+
+    def _maybe_reload(self) -> None:
+        """Reload registry when the calibration file changes on disk."""
+        try:
+            current_mtime_ns = self._path.stat().st_mtime_ns
+        except OSError:
+            return
+        if self._last_loaded_mtime_ns != current_mtime_ns:
+            self._load()
 
     def list_locations(self) -> list[str]:
         """All location names defined in the registry."""
+        self._maybe_reload()
         return list(self._locations.keys())
 
     def get_location(self, name: str) -> dict:
+        self._maybe_reload()
         if name not in self._locations:
             raise KeyError(f"Location '{name}' not found. Known: {self.list_locations()}")
         return self._locations[name]
@@ -82,13 +104,16 @@ class WorkspaceRegistry:
         raise ValueError(f"Unknown motion_type in {location_name}.{pose_name}")
 
     def get_gripper_open_position(self) -> float:
+        self._maybe_reload()
         return self._gripper.get("open_position", 20.0)
 
     def get_gripper_hold_force(self) -> float:
+        self._maybe_reload()
         return self._gripper.get("hold_force", 10.0)
 
     def describe_for_llm(self) -> str:
         """Plain-text workspace description for injection into the LLM system prompt."""
+        self._maybe_reload()
         lines = ["Available locations in the robot cell:"]
         for name, loc in self._locations.items():
             poses = list(loc["poses"].keys())
@@ -102,9 +127,11 @@ class WorkspaceRegistry:
 _registry: WorkspaceRegistry | None = None
 
 
-def get_registry() -> WorkspaceRegistry:
+def get_registry(force_reload: bool = False) -> WorkspaceRegistry:
     """Singleton — loaded once on first call."""
     global _registry
     if _registry is None:
+        _registry = WorkspaceRegistry()
+    elif force_reload:
         _registry = WorkspaceRegistry()
     return _registry

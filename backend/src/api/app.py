@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from camera_capture_store import CameraCaptureStore
 from .routes import flows_router, skills_router, camera_router
 from .routes.flows import set_flow_manager
-from .routes.camera import set_camera_executor
+from .routes.camera import set_camera_executor, set_capture_store, set_robot_state_provider
 from .websocket import WebSocketManager
 
 if TYPE_CHECKING:
@@ -62,6 +63,10 @@ def create_app(
         # Inject camera executor if available
         if camera_executor:
             set_camera_executor(camera_executor)
+            set_robot_state_provider(robot_node.get_state_summary)
+            set_capture_store(
+                CameraCaptureStore(base_dir=os.environ.get("CAMERA_DATA_DIR", "/app/data/camera"))
+            )
         yield
         logger.info("FastAPI application shutting down")
 

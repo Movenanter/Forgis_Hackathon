@@ -22,27 +22,51 @@ export function useResizablePanel({
   direction = 1,
 }: UseResizablePanelArgs) {
   const [size, setSize] = useState(defaultSize);
+  const getEffectiveMaxSize = useCallback(() => {
+    if (typeof window === "undefined") return maxSize;
+    if (axis !== "y") return maxSize;
+    // Keep vertical panels from crowding short viewports.
+    const viewportBound = Math.floor(window.innerHeight * 0.6);
+    return Math.max(minSize, Math.min(maxSize, viewportBound));
+  }, [axis, maxSize, minSize]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const raw = window.localStorage.getItem(storageKey);
+    const effectiveMaxSize = getEffectiveMaxSize();
     if (!raw) return;
     const parsed = Number(raw);
     if (Number.isFinite(parsed)) {
-      setSize(clamp(parsed, minSize, maxSize));
+      setSize(clamp(parsed, minSize, effectiveMaxSize));
     }
-  }, [storageKey, minSize, maxSize]);
+  }, [storageKey, minSize, getEffectiveMaxSize]);
 
   const setAndPersist = useCallback(
     (next: number) => {
-      const clamped = clamp(next, minSize, maxSize);
+      const clamped = clamp(next, minSize, getEffectiveMaxSize());
       setSize(clamped);
       if (typeof window !== "undefined") {
         window.localStorage.setItem(storageKey, String(clamped));
       }
     },
-    [storageKey, minSize, maxSize],
+    [storageKey, minSize, getEffectiveMaxSize],
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (axis !== "y") return;
+    const onResize = () => {
+      setSize((prev) => {
+        const clamped = clamp(prev, minSize, getEffectiveMaxSize());
+        if (clamped !== prev) {
+          window.localStorage.setItem(storageKey, String(clamped));
+        }
+        return clamped;
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [axis, minSize, storageKey, getEffectiveMaxSize]);
 
   const onResizeStart = useCallback(
     (event: React.PointerEvent) => {

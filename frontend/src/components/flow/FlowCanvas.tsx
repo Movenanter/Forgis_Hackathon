@@ -42,6 +42,15 @@ interface FlowCanvasProps {
   flow: FlowType | null;
   flowStatus: FlowExecStatus;
   nodeStates: Record<string, NodeExecState>;
+  cameraConnected: boolean;
+  cameraStreaming: boolean;
+  cameraBusy: boolean;
+  lastCaptureId?: string | null;
+  latestFrameDataUrl?: string | null;
+  latestFrameSize?: { width: number; height: number } | null;
+  onStartCamera: () => void;
+  onStopCamera: () => void;
+  onCaptureSnapshot: () => void;
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -65,6 +74,15 @@ export function FlowCanvas({
   flow,
   flowStatus,
   nodeStates,
+  cameraConnected,
+  cameraStreaming,
+  cameraBusy,
+  lastCaptureId,
+  latestFrameDataUrl,
+  latestFrameSize,
+  onStartCamera,
+  onStopCamera,
+  onCaptureSnapshot,
   onStart,
   onPause,
   onResume,
@@ -243,6 +261,13 @@ export function FlowCanvas({
           <FlowControls
             flowStatus={flowStatus}
             finishing={finishing}
+            cameraConnected={cameraConnected}
+            cameraStreaming={cameraStreaming}
+            cameraBusy={cameraBusy}
+            onStartCamera={onStartCamera}
+            onStopCamera={onStopCamera}
+            onCaptureSnapshot={onCaptureSnapshot}
+            lastCaptureId={lastCaptureId}
             onStart={onStart}
             onPause={onPause}
             onResume={onResume}
@@ -306,6 +331,20 @@ export function FlowCanvas({
             onDelete={(id) => onDeleteNode?.(id)}
             onClose={() => setContextMenu(null)}
           />
+        )}
+
+        {latestFrameDataUrl && (
+          <div className="absolute right-3 bottom-3 z-20 bg-card/90 border border-border rounded-md p-2 shadow-lg">
+            <div className="forgis-text-caption text-muted-foreground mb-1">
+              Camera preview
+              {latestFrameSize ? ` (${latestFrameSize.width}x${latestFrameSize.height})` : ""}
+            </div>
+            <img
+              src={latestFrameDataUrl}
+              alt="Camera preview"
+              className="w-56 h-40 object-cover rounded-sm border border-border"
+            />
+          </div>
         )}
       </div>
     </ContentPanel>

@@ -19,6 +19,7 @@ import type {
 export function useFlowExecution(
   flow: Flow | null,
   executionFlowId?: string,
+  onServerEvent?: (msg: ServerMessage) => void,
 ) {
   const [flowStatus, setFlowStatus] = useState<FlowExecStatus>("idle");
   const [nodeStates, setNodeStates] = useState<Record<string, NodeExecState>>({});
@@ -31,6 +32,7 @@ export function useFlowExecution(
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
+      onServerEvent?.(msg);
       switch (msg.type) {
         case "connected":
           break;
@@ -93,6 +95,12 @@ export function useFlowExecution(
           break;
 
         case "waiting_condition":
+          break;
+
+        case "camera_frame":
+          break;
+
+        case "bounding_box":
           break;
 
         case "step_started": {
@@ -172,7 +180,7 @@ export function useFlowExecution(
 
       }
     },
-    [flow]
+    [flow, onServerEvent]
   );
 
   // Keep ref updated with latest handleMessage to avoid stale closures in WebSocket
@@ -188,6 +196,11 @@ export function useFlowExecution(
       (msg) => handleMessageRef.current(msg),
       () => { socketRef.current = null; }
     );
+  }, []);
+
+  const disconnectWebSocket = useCallback(() => {
+    socketRef.current?.close();
+    socketRef.current = null;
   }, []);
 
   // ── Reset execution state when a new flow is generated ──────
@@ -211,9 +224,9 @@ export function useFlowExecution(
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      socketRef.current?.close();
+      disconnectWebSocket();
     };
-  }, []);
+  }, [disconnectWebSocket]);
 
   // ── Flow control functions ──────────────────────────────────
 
@@ -277,8 +290,7 @@ export function useFlowExecution(
 
   const resetFlow = useCallback(async () => {
     setFinishing(false);
-    socketRef.current?.close();
-    socketRef.current = null;
+    disconnectWebSocket();
 
     if (flow) {
       const initial: Record<string, NodeExecState> = {};
@@ -288,7 +300,7 @@ export function useFlowExecution(
       setNodeStates(initial);
     }
     setFlowStatus("idle");
-  }, [flow]);
+  }, [disconnectWebSocket, flow]);
 
   return {
     flowStatus,
@@ -300,5 +312,7 @@ export function useFlowExecution(
     abortFlow,
     finishFlow,
     resetFlow,
+    ensureSocketConnected: connectWebSocket,
+    disconnectSocket: disconnectWebSocket,
   };
 }

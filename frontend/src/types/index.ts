@@ -159,6 +159,21 @@ export type ServerMessage =
   | { type: "step_retry"; flow_id: string; step_id: string; attempt: number; max_retries: number; timestamp: number }
   | { type: "step_skipped"; flow_id: string; step_id: string; error: string; strategy: string; timestamp: number }
   | { type: "waiting_condition"; flow_id: string; state: string; timestamp: number }
+  | { type: "camera_frame"; frame: string; width: number; height: number }
+  | {
+      type: "bounding_box";
+      bbox: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        confidence: number;
+        class_name: string;
+      };
+      frame_width: number;
+      frame_height: number;
+      display_duration_ms: number;
+    }
   | { type: "pong" };
 /**
  * Props for the generic ContentPanel component

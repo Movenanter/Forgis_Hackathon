@@ -1,8 +1,9 @@
 """
-Windows RealSense Camera WebSocket Server.
+Windows Camera WebSocket Server.
 
-Captures frames from a RealSense camera and streams them as JPEG over WebSocket.
-Run this script on Windows with the RealSense camera connected.
+Captures frames from either a RealSense camera or a generic USB webcam
+and streams them as JPEG over WebSocket.
+Run this script on Windows with the camera connected.
 
 Usage:
     python camera_server.py --port 8765 --fps 30 --width 640 --height 480
@@ -17,8 +18,12 @@ from typing import Optional
 
 import cv2
 import numpy as np
-import pyrealsense2 as rs
 import websockets
+
+try:
+    import pyrealsense2 as rs
+except ImportError:
+    rs = None
 
 logging.basicConfig(
     level=logging.INFO,
@@ -34,11 +39,14 @@ class RealSenseCapture:
         self.width = width
         self.height = height
         self.fps = fps
-        self.pipeline: Optional[rs.pipeline] = None
-        self.config: Optional[rs.config] = None
+        self.pipeline = None
+        self.config = None
 
     def start(self) -> bool:
         """Initialize and start the RealSense pipeline."""
+        if rs is None:
+            logger.error("pyrealsense2 is not installed")
+            return False
         try:
             self.pipeline = rs.pipeline()
             self.config = rs.config()
@@ -78,6 +86,53 @@ class RealSenseCapture:
             return None
 
 
+class UsbWebcamCapture:
+    """Captures frames from a generic USB webcam via OpenCV."""
+
+    def __init__(self, width: int = 640, height: int = 480, fps: int = 30, device_index: int = 0):
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self.device_index = device_index
+        self.cap: Optional[cv2.VideoCapture] = None
+
+    def start(self) -> bool:
+        """Open webcam device."""
+        try:
+            # CAP_DSHOW helps device enumeration reliability on Windows.
+            self.cap = cv2.VideoCapture(self.device_index, cv2.CAP_DSHOW)
+            if not self.cap.isOpened():
+                logger.error(f"Failed to open USB webcam (index={self.device_index})")
+                return False
+
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+            self.cap.set(cv2.CAP_PROP_FPS, self.fps)
+            logger.info(
+                f"USB webcam started: index={self.device_index}, "
+                f"{self.width}x{self.height} @ {self.fps} FPS"
+            )
+            return True
+        except Exception as e:
+            logger.error(f"Failed to start USB webcam: {e}")
+            return False
+
+    def stop(self) -> None:
+        """Release webcam device."""
+        if self.cap:
+            self.cap.release()
+            logger.info("USB webcam stopped")
+
+    def get_frame(self) -> Optional[np.ndarray]:
+        """Capture a single frame and return RGB ndarray."""
+        if self.cap is None:
+            return None
+        ok, frame_bgr = self.cap.read()
+        if not ok or frame_bgr is None:
+            return None
+        return cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+
+
 class CameraServer:
     """WebSocket server that streams camera frames to connected clients."""
 
@@ -89,12 +144,33 @@ class CameraServer:
         width: int = 640,
         height: int = 480,
         jpeg_quality: int = 80,
+        camera_backend: str = "auto",
+        device_index: int = 0,
     ):
         self.host = host
         self.port = port
         self.fps = fps
         self.jpeg_quality = jpeg_quality
-        self.camera = RealSenseCapture(width=width, height=height, fps=fps)
+        if camera_backend == "realsense":
+            self.camera = RealSenseCapture(width=width, height=height, fps=fps)
+        elif camera_backend == "usb":
+            self.camera = UsbWebcamCapture(
+                width=width,
+                height=height,
+                fps=fps,
+                device_index=device_index,
+            )
+        else:
+            # Auto mode: prefer RealSense when available, otherwise USB webcam.
+            if rs is not None:
+                self.camera = RealSenseCapture(width=width, height=height, fps=fps)
+            else:
+                self.camera = UsbWebcamCapture(
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    device_index=device_index,
+                )
         self.clients: set = set()
         self.running = False
         self._frame_interval = 1.0 / fps
@@ -187,6 +263,18 @@ def main():
     parser.add_argument("--width", type=int, default=640, help="Frame width")
     parser.add_argument("--height", type=int, default=480, help="Frame height")
     parser.add_argument(
+        "--backend",
+        choices=("auto", "usb", "realsense"),
+        default="auto",
+        help="Camera backend to use",
+    )
+    parser.add_argument(
+        "--device-index",
+        type=int,
+        default=0,
+        help="USB webcam device index (OpenCV)",
+    )
+    parser.add_argument(
         "--quality", type=int, default=80, help="JPEG quality (0-100)"
     )
     args = parser.parse_args()
@@ -198,6 +286,8 @@ def main():
         width=args.width,
         height=args.height,
         jpeg_quality=args.quality,
+        camera_backend=args.backend,
+        device_index=args.device_index,
     )
 
     def signal_handler(sig, frame):
