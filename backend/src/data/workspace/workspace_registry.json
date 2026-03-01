@@ -38,31 +38,28 @@
     },
 
     "right_A": {
-      "description": "Pick position A — right arm (T_ROB_R). CALIBRATE: replace position_mm with real measured values.",
+      "description": "Pick position A — right arm (T_ROB_R). CALIBRATE: replace target_joints_deg with real measured values.",
       "type": "pick_zone",
       "arm": "T_ROB_R",
       "poses": {
         "approach": {
-          "motion_type": "linear",
-          "position_mm": [430.0, -210.0, 250.0],
-          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
-          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "motion_type": "joint",
+          "target_joints_deg": [10.0, -90.0, 20.0, 0.0, 70.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v200",
           "zone": "z10"
         },
         "interact": {
-          "motion_type": "linear",
-          "position_mm": [350.0, -210.0, 150.0],
-          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
-          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "motion_type": "joint",
+          "target_joints_deg": [10.0, -80.0, 30.0, 0.0, 60.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v100",
           "zone": "fine"
         },
         "retreat": {
-          "motion_type": "linear",
-          "position_mm": [430.0, -210.0, 250.0],
-          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
-          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "motion_type": "joint",
+          "target_joints_deg": [10.0, -90.0, 20.0, 0.0, 70.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v200",
           "zone": "z10"
         }
@@ -70,31 +67,28 @@
     },
 
     "right_B": {
-      "description": "Pick position B — right arm (T_ROB_R). CALIBRATE: replace position_mm with real measured values.",
+      "description": "Pick position B — right arm (T_ROB_R). CALIBRATE: replace target_joints_deg with real measured values.",
       "type": "pick_zone",
       "arm": "T_ROB_R",
       "poses": {
         "approach": {
-          "motion_type": "linear",
-          "position_mm": [310.0, -320.0, 190.0],
-          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
-          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "motion_type": "joint",
+          "target_joints_deg": [94.5, -11.8, 6.5, -30.4, 13.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v200",
           "zone": "z10"
         },
         "interact": {
-          "motion_type": "linear",
-          "position_mm": [310, -320.0, 120.0],
-          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
-          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "motion_type": "joint",
+          "target_joints_deg": [111.0, -32.0, -39.0, 13.0, 60.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v100",
           "zone": "fine"
         },
         "retreat": {
-          "motion_type": "linear",
-          "position_mm": [310.0, -320.0, 190.0],
-          "orientation_quat": [1.0, 0.0, 0.0, 0.0],
-          "confdata": [0.0, 0.0, 0.0, 0.0],
+          "motion_type": "joint",
+          "target_joints_deg": [94.5, -11.8, 6.5, -30.4, 13.0, 0.0],
+          "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v200",
           "zone": "z10"
         }

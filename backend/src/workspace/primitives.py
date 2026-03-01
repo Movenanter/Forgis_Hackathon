@@ -2,7 +2,7 @@
 Motion Primitives — expand a high-level action into a sequence of skill steps.
 
 Each primitive knows the motion template for that action (approach → interact → retreat)
-and calls resolve_pose() to fill in the actual coordinates from the workspace registry.
+and calls resolve_pose() to fill in the actual joint angles from the workspace registry.
 
 The output is a list of raw step dicts that StepSchema can be constructed from.
 Coordinates come entirely from the registry — never from the caller.
@@ -12,8 +12,8 @@ Usage:
     from workspace import get_registry
 
     steps = pick("right_A", get_registry())
-    # → [move_linear(approach), gripper_move_to(open), move_linear(interact),
-    #     gripper_grip_in(grip),  move_linear(retreat)]
+    # → [move_joint(approach), gripper_move_to(open), move_joint(interact),
+    #     gripper_grip_in(grip),  move_joint(retreat)]
 """
 
 from .registry import WorkspaceRegistry
@@ -35,11 +35,11 @@ def pick(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> lis
     Expand a pick action into concrete skill steps.
 
     Template:
-        1. move_linear     → approach pose (safe height above target)
+        1. move_joint      → approach pose (safe position above target)
         2. gripper_move_to → open gripper
-        3. move_linear     → interact pose (grasp point)
+        3. move_joint      → interact pose (grasp point)
         4. gripper_grip_in → close gripper on component
-        5. move_linear     → retreat pose (lift away safely)
+        5. move_joint      → retreat pose (move away safely)
 
     Args:
         location: Registry location name, e.g. "right_A"
@@ -50,11 +50,11 @@ def pick(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> lis
     p = prefix or f"pick_{location}"
 
     return [
-        _step(f"{p}_approach", "move_linear",     registry.resolve_pose(location, "approach"), timeout_ms=60000),
+        _step(f"{p}_approach", "move_joint",      registry.resolve_pose(location, "approach"), timeout_ms=60000),
         _step(f"{p}_open",     "gripper_move_to", {"position": registry.get_gripper_open_position(), "task_name": arm}, timeout_ms=15000),
-        _step(f"{p}_interact", "move_linear",     registry.resolve_pose(location, "interact"),  timeout_ms=60000),
+        _step(f"{p}_interact", "move_joint",      registry.resolve_pose(location, "interact"),  timeout_ms=60000),
         _step(f"{p}_grip",     "gripper_grip_in", {"hold_force": registry.get_gripper_hold_force(), "task_name": arm}, timeout_ms=15000),
-        _step(f"{p}_retreat",  "move_linear",     registry.resolve_pose(location, "retreat"),   timeout_ms=60000),
+        _step(f"{p}_retreat",  "move_joint",      registry.resolve_pose(location, "retreat"),   timeout_ms=60000),
     ]
 
 
@@ -63,10 +63,10 @@ def place(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> li
     Expand a place action into concrete skill steps.
 
     Template:
-        1. move_linear     → approach pose (safe height above target)
-        2. move_linear     → interact pose (release point)
+        1. move_joint      → approach pose (safe position above target)
+        2. move_joint      → interact pose (release point)
         3. gripper_move_to → open gripper, release component
-        4. move_linear     → retreat pose (move away after release)
+        4. move_joint      → retreat pose (move away after release)
 
     Args:
         location: Registry location name, e.g. "right_B"
@@ -77,10 +77,10 @@ def place(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> li
     p = prefix or f"place_{location}"
 
     return [
-        _step(f"{p}_approach", "move_linear",     registry.resolve_pose(location, "approach"), timeout_ms=60000),
-        _step(f"{p}_interact", "move_linear",     registry.resolve_pose(location, "interact"),  timeout_ms=60000),
+        _step(f"{p}_approach", "move_joint",      registry.resolve_pose(location, "approach"), timeout_ms=60000),
+        _step(f"{p}_interact", "move_joint",      registry.resolve_pose(location, "interact"),  timeout_ms=60000),
         _step(f"{p}_release",  "gripper_move_to", {"position": registry.get_gripper_open_position(), "task_name": arm}, timeout_ms=15000),
-        _step(f"{p}_retreat",  "move_linear",     registry.resolve_pose(location, "retreat"),   timeout_ms=60000),
+        _step(f"{p}_retreat",  "move_joint",      registry.resolve_pose(location, "retreat"),   timeout_ms=60000),
     ]
 
 
