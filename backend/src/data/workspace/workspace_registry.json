@@ -93,6 +93,64 @@
           "zone": "z10"
         }
       }
+    },
+
+    "right_C": {
+      "description": "Pick position C — right arm (T_ROB_R). CALIBRATE: replace target_joints_deg with real measured values.",
+      "type": "pick_zone",
+      "arm": "T_ROB_R",
+      "poses": {
+        "approach": {
+          "motion_type": "joint",
+          "target_joints_deg": [-19.0, 11.0, 28.0, 15.0, -12.0, -12.0],
+          "external_axes": [-24.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v200",
+          "zone": "z10"
+        },
+        "interact": {
+          "motion_type": "joint",
+          "target_joints_deg": [-21.0, 33.0, -6.0, 7.0, 5.0, 0.0],
+          "external_axes": [-27.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v100",
+          "zone": "fine"
+        },
+        "retreat": {
+          "motion_type": "joint",
+          "target_joints_deg": [-19.0, 11.0, 28.0, 15.0, -12.0, -12.0],
+          "external_axes": [-24.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v200",
+          "zone": "z10"
+        }
+      }
+    },
+
+    "right_D": {
+      "description": "Pick position D — right arm (T_ROB_R). CALIBRATE: replace target_joints_deg with real measured values.",
+      "type": "pick_zone",
+      "arm": "T_ROB_R",
+      "poses": {
+        "approach": {
+          "motion_type": "joint",
+          "target_joints_deg": [-19.0, 11.0, 28.0, 15.0, -12.0, -12.0],
+          "external_axes": [-24.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v200",
+          "zone": "z10"
+        },
+        "interact": {
+          "motion_type": "joint",
+          "target_joints_deg": [-21.0, 33.0, -6.0, 7.0, 5.0, 0.0],
+          "external_axes": [-27.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v100",
+          "zone": "fine"
+        },
+        "retreat": {
+          "motion_type": "joint",
+          "target_joints_deg": [-19.0, 11.0, 28.0, 15.0, -12.0, -12.0],
+          "external_axes": [-24.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+          "speed": "v200",
+          "zone": "z10"
+        }
+      }
     }
 
   },
