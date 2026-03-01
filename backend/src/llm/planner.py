@@ -295,13 +295,28 @@ User: "move the component from A and go home after"
 """
 
 
-async def plan_workspace(prompt: str) -> Union[FlowSchema, str]:
+def _format_task_plan(task_plan: list[dict]) -> str:
+    """Format the symbolic task plan as a concise human-readable string."""
+    parts = []
+    for action in task_plan:
+        act = action.get("action", "")
+        if act == "pick":
+            parts.append(f"Pick from **{action['from']}**")
+        elif act == "place":
+            parts.append(f"Place at **{action['to']}**")
+        elif act == "home":
+            parts.append(f"Home ({action['at']})")
+    return " → ".join(parts)
+
+
+async def plan_workspace(prompt: str) -> Union[tuple[FlowSchema, str], str]:
     """Convert a natural language instruction into a FlowSchema via the workspace registry.
 
     The LLM outputs a symbolic task plan (location names only), which is then
     passed to compile_flow() to fill in actual joint angles from the registry.
 
-    Returns a FlowSchema on success, or a plain-text string for clarification/errors.
+    Returns (FlowSchema, action_plan_str) on success, or a plain-text string
+    for clarification/errors.
     """
     from workspace.compiler import compile_flow
     from workspace.registry import get_registry
@@ -349,7 +364,8 @@ async def plan_workspace(prompt: str) -> Union[FlowSchema, str]:
         flow.id,
         sum(len(s.steps) for s in flow.states),
     )
-    return flow
+    action_plan = _format_task_plan(parsed)
+    return flow, action_plan
 
 
 def _extract_json(text: str) -> dict | None:
