@@ -642,10 +642,14 @@ class ABBNode(Node):
         )
 
     def get_gripper_position(self, task_name: str = "T_ROB_R") -> Optional[float]:
-        """Read current gripper jaw opening in mm via RAPID g_GetActualPos().
+        """Read current gripper jaw opening in mm via RAPID g_GetPos.
 
-        Runs a small RAPID module that stores the gripper position in a PERS
-        variable, then reads it back via the RWS symbol API.
+        g_GetPos is a PROC (procedure) on YuMi SmartGripper — it writes the
+        current jaw position into a PERS output parameter:
+
+            g_GetPos gripper_pos_val;   ! sets gripper_pos_val in mm
+
+        After execution the PERS variable is read back via the RWS symbol API.
 
         Returns:
             Jaw position in mm, or None if the read failed.
@@ -653,20 +657,22 @@ class ABBNode(Node):
         module_name = "GripperPosReadModule"
         proc_name = "gripper_read_pos_proc"
         var_name = "gripper_pos_val"
+
         program = (
             f"MODULE {module_name}\n"
             f"    PERS num {var_name} := 0;\n"
             f"    PROC {proc_name}()\n"
-            f"        {var_name} := g_GetActualPos();\n"
+            f"        g_GetPos {var_name};\n"
             f"    ENDPROC\n"
             f"ENDMODULE\n"
         )
+
         logger = self.get_logger()
         try:
             with self._rws_lock:
                 with self._open_rws() as rws:
                     rws.rapid_stop_execution()
-                    time.sleep(0.15)
+                    time.sleep(0.1)
                     ok = rws.execute_rapid_program(
                         program,
                         module_name=module_name,
@@ -676,11 +682,15 @@ class ABBNode(Node):
                     )
                     if not ok:
                         logger.warning(
-                            f"ABBNode: gripper position RAPID execution failed for {task_name}"
+                            f"ABBNode: g_GetPos RAPID execution failed for {task_name}"
                         )
                         return None
                     val_str = rws.rapid_get_symbol(module_name, var_name, task_name)
-                    return float(val_str)
+                    position_mm = float(val_str)
+                    logger.info(
+                        f"ABBNode: gripper position = {position_mm:.2f} mm ({task_name})"
+                    )
+                    return position_mm
         except Exception as exc:
             logger.error(f"ABBNode: get_gripper_position failed: {exc}")
             return None
