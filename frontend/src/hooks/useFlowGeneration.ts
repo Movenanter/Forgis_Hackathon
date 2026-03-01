@@ -89,7 +89,10 @@ function createEmptyTemporaryFlow(tempId: string): Flow {
     name: "Untitled Temporary Flow",
     loop: false,
     manualLayout: false,
-    nodes: [],
+    nodes: [
+      { id: "start", type: "start", label: "Start", position: { x: 0, y: 0 } },
+      { id: "end", type: "end", label: "End", position: { x: 0, y: 160 } },
+    ],
     edges: [],
   };
 }
@@ -100,50 +103,111 @@ function getNextManualPosition(flow: Flow, yGap = 220): { x: number; y: number }
   return { x: anchor.position.x, y: anchor.position.y + yGap };
 }
 
-function normalizeBoundarySelection(flow: Flow): Flow {
-  const nodeIds = new Set(flow.nodes.map((n) => n.id));
-  const starts = flow.nodes.filter((n) => n.type === "start").map((n) => n.id);
-  const ends = flow.nodes.filter((n) => n.type === "end").map((n) => n.id);
+function remapBoundaryNodeId(edges: Flow["edges"], oldId: string, newId: string): Flow["edges"] {
+  return edges.map((edge) => ({
+    ...edge,
+    source: edge.source === oldId ? newId : edge.source,
+    target: edge.target === oldId ? newId : edge.target,
+  }));
+}
 
-  const activeStartNodeId =
-    flow.activeStartNodeId && nodeIds.has(flow.activeStartNodeId) && starts.includes(flow.activeStartNodeId)
-      ? flow.activeStartNodeId
-      : starts[0];
-  const activeEndNodeId =
-    flow.activeEndNodeId && nodeIds.has(flow.activeEndNodeId) && ends.includes(flow.activeEndNodeId)
-      ? flow.activeEndNodeId
-      : ends[0];
+function dedupeEdges(edges: Flow["edges"]): Flow["edges"] {
+  const byId = new Set<string>();
+  const byTopology = new Set<string>();
+  const result: Flow["edges"] = [];
 
-  return {
-    ...flow,
-    activeStartNodeId,
-    activeEndNodeId,
-  };
+  for (const edge of edges) {
+    const topologyKey = `${edge.source}->${edge.target}:${JSON.stringify(edge.data ?? {})}`;
+    if (byTopology.has(topologyKey)) continue;
+    byTopology.add(topologyKey);
+
+    let nextId = edge.id;
+    if (byId.has(nextId)) {
+      nextId = createEdgeId(edge.source, edge.target);
+    }
+    byId.add(nextId);
+    result.push({ ...edge, id: nextId });
+  }
+
+  return result;
+}
+
+function normalizeBoundaryNodes(flow: Flow): Flow {
+  const startNodes = flow.nodes.filter((n) => n.type === "start");
+  const endNodes = flow.nodes.filter((n) => n.type === "end");
+
+  const canonicalStart = startNodes.find((n) => n.id === "start") ?? startNodes[0];
+  const canonicalEnd = endNodes.find((n) => n.id === "end") ?? endNodes[0];
+
+  let nodes = [...flow.nodes];
+  let edges = [...flow.edges];
+
+  const stateNodes = nodes.filter((n) => n.type === "state");
+  const fallbackStartPosition = stateNodes.length
+    ? { x: stateNodes[0].position.x, y: stateNodes[0].position.y - 160 }
+    : { x: 0, y: 0 };
+  const fallbackEndPosition = stateNodes.length
+    ? {
+        x: stateNodes[stateNodes.length - 1].position.x,
+        y: stateNodes[stateNodes.length - 1].position.y + 220,
+      }
+    : { x: 0, y: 160 };
+
+  if (!canonicalStart) {
+    nodes.push({ id: "start", type: "start", label: "Start", position: fallbackStartPosition });
+  } else if (canonicalStart.id !== "start") {
+    edges = remapBoundaryNodeId(edges, canonicalStart.id, "start");
+    nodes = nodes.map((node) =>
+      node.id === canonicalStart.id ? { ...node, id: "start", label: "Start" } : node,
+    );
+  } else {
+    nodes = nodes.map((node) => (node.id === "start" ? { ...node, label: "Start" } : node));
+  }
+
+  if (!canonicalEnd) {
+    nodes.push({ id: "end", type: "end", label: "End", position: fallbackEndPosition });
+  } else if (canonicalEnd.id !== "end") {
+    edges = remapBoundaryNodeId(edges, canonicalEnd.id, "end");
+    nodes = nodes.map((node) =>
+      node.id === canonicalEnd.id ? { ...node, id: "end", label: "End" } : node,
+    );
+  } else {
+    nodes = nodes.map((node) => (node.id === "end" ? { ...node, label: "End" } : node));
+  }
+
+  const startExtras = nodes.filter((n) => n.type === "start" && n.id !== "start").map((n) => n.id);
+  for (const id of startExtras) {
+    edges = remapBoundaryNodeId(edges, id, "start");
+  }
+  const endExtras = nodes.filter((n) => n.type === "end" && n.id !== "end").map((n) => n.id);
+  for (const id of endExtras) {
+    edges = remapBoundaryNodeId(edges, id, "end");
+  }
+
+  nodes = nodes.filter((n) => (n.type !== "start" || n.id === "start") && (n.type !== "end" || n.id === "end"));
+  edges = dedupeEdges(edges);
+
+  return { ...flow, nodes, edges };
 }
 
 function validateActiveBoundaries(flow: Flow): string | null {
-  const stateNodes = flow.nodes.filter((n) => n.type === "state");
+  const normalized = normalizeBoundaryNodes(flow);
+  const startNode = normalized.nodes.find((n) => n.id === "start" && n.type === "start");
+  const endNode = normalized.nodes.find((n) => n.id === "end" && n.type === "end");
+  const stateNodes = normalized.nodes.filter((n) => n.type === "state");
   if (!stateNodes.length) return "Flow must contain at least one state node.";
 
-  const activeStartId = flow.activeStartNodeId;
-  const activeEndId = flow.activeEndNodeId;
-  if (!activeStartId || !activeEndId) {
-    return "Select an active Start and End block before running or saving.";
-  }
-
-  const startNode = flow.nodes.find((n) => n.id === activeStartId);
-  const endNode = flow.nodes.find((n) => n.id === activeEndId);
-  if (!startNode || startNode.type !== "start") return "Selected active Start block is invalid.";
-  if (!endNode || endNode.type !== "end") return "Selected active End block is invalid.";
+  if (!startNode) return "Flow must contain exactly one Start block.";
+  if (!endNode) return "Flow must contain exactly one End block.";
 
   const stateIds = new Set(stateNodes.map((n) => n.id));
-  const initialStates = flow.edges
-    .filter((e) => e.source === activeStartId && stateIds.has(e.target))
+  const initialStates = normalized.edges
+    .filter((e) => e.source === startNode.id && stateIds.has(e.target))
     .map((e) => e.target);
-  if (!initialStates.length) return "Active Start block must connect to at least one state node.";
+  if (!initialStates.length) return "Start block must connect to at least one state node.";
 
   const adjacency = new Map<string, string[]>();
-  for (const edge of flow.edges) {
+  for (const edge of normalized.edges) {
     if (!stateIds.has(edge.source) || !stateIds.has(edge.target)) continue;
     const next = adjacency.get(edge.source) ?? [];
     next.push(edge.target);
@@ -161,10 +225,10 @@ function validateActiveBoundaries(flow: Flow): string | null {
     }
   }
 
-  const reachesEnd = flow.edges.some(
-    (e) => stateIds.has(e.source) && reachableStates.has(e.source) && e.target === activeEndId,
+  const reachesEnd = normalized.edges.some(
+    (e) => stateIds.has(e.source) && reachableStates.has(e.source) && e.target === endNode.id,
   );
-  if (!reachesEnd) return "At least one reachable state must connect to the active End block.";
+  if (!reachesEnd) return "At least one reachable state must connect to the End block.";
 
   return null;
 }
@@ -177,6 +241,7 @@ function insertStateBeforeEnd(
   params: Record<string, unknown> = {},
   manualLayout = false,
 ): Flow {
+  const normalizedFlow = normalizeBoundaryNodes(flow);
   const nodeId = `node_${crypto.randomUUID().slice(0, 8)}`;
   const newNode = {
     id: nodeId,
@@ -193,11 +258,8 @@ function insertStateBeforeEnd(
     ],
   };
 
-  const endNodeId =
-    flow.activeEndNodeId && flow.nodes.some((n) => n.id === flow.activeEndNodeId && n.type === "end")
-      ? flow.activeEndNodeId
-      : flow.nodes.find((n) => n.type === "end")?.id;
-  let newEdges = [...flow.edges];
+  const endNodeId = "end";
+  let newEdges = [...normalizedFlow.edges];
 
   if (endNodeId) {
     let edgeToEndIdx = -1;
@@ -225,97 +287,45 @@ function insertStateBeforeEnd(
     }
   }
 
+  const hasStartOutgoing = newEdges.some((e) => e.source === "start");
+  if (!hasStartOutgoing) {
+    newEdges.push({
+      id: `edge_start_${nodeId}`,
+      source: "start",
+      target: nodeId,
+    });
+  }
+
   const nextFlow = {
-    ...flow,
-    manualLayout: flow.manualLayout || manualLayout,
-    nodes: [...flow.nodes, newNode],
+    ...normalizedFlow,
+    manualLayout: normalizedFlow.manualLayout || manualLayout,
+    nodes: [...normalizedFlow.nodes, newNode],
     edges: newEdges,
   };
-  return manualLayout ? normalizeBoundarySelection(nextFlow) : normalizeBoundarySelection(layoutFlow(nextFlow));
+  return manualLayout
+    ? normalizeBoundaryNodes(nextFlow)
+    : normalizeBoundaryNodes(layoutFlow(normalizeBoundaryNodes(nextFlow)));
 }
 
 function insertBoundaryNode(flow: Flow, boundaryType: "start" | "end", manualLayout = false): Flow {
-  const nodeId = `${boundaryType}_${crypto.randomUUID().slice(0, 8)}`;
-  const label = boundaryType === "start" ? "Start" : "End";
-  const nextNode = {
-    id: nodeId,
-    type: boundaryType,
-    label,
-    position: manualLayout ? getNextManualPosition(flow, 120) : { x: 0, y: 0 },
-  };
-
-  let nextEdges = [...flow.edges];
-
-  if (boundaryType === "start") {
-    const previousStartId =
-      flow.activeStartNodeId && flow.nodes.some((n) => n.id === flow.activeStartNodeId && n.type === "start")
-        ? flow.activeStartNodeId
-        : flow.nodes.find((n) => n.type === "start")?.id;
-    const previousTargets = previousStartId
-      ? flow.edges.filter((e) => e.source === previousStartId).map((e) => e.target)
-      : [];
-    const fallbackTarget = flow.nodes.find((n) => n.type === "state")?.id;
-    const targets = previousTargets.length ? previousTargets : fallbackTarget ? [fallbackTarget] : [];
-    nextEdges = [
-      ...nextEdges,
-      ...targets.map((target) => ({
-        id: createEdgeId(nodeId, target),
-        source: nodeId,
-        target,
-      })),
-    ];
-    const nextFlow = {
-      ...flow,
-      manualLayout: flow.manualLayout || manualLayout,
-      nodes: [...flow.nodes, nextNode],
-      edges: nextEdges,
-      activeStartNodeId: nodeId,
-    };
-    return manualLayout ? normalizeBoundarySelection(nextFlow) : normalizeBoundarySelection(layoutFlow(nextFlow));
-  }
-
-  const previousEndId =
-    flow.activeEndNodeId && flow.nodes.some((n) => n.id === flow.activeEndNodeId && n.type === "end")
-      ? flow.activeEndNodeId
-      : flow.nodes.find((n) => n.type === "end")?.id;
-  const previousSources = previousEndId
-    ? flow.edges.filter((e) => e.target === previousEndId).map((e) => e.source)
-    : [];
-  const stateNodes = flow.nodes.filter((n) => n.type === "state");
-  const fallbackSource = stateNodes.length ? stateNodes[stateNodes.length - 1].id : undefined;
-  const sources = previousSources.length ? previousSources : fallbackSource ? [fallbackSource] : [];
-  nextEdges = [
-    ...nextEdges,
-    ...sources.map((source) => ({
-      id: createEdgeId(source, nodeId),
-      source,
-      target: nodeId,
-    })),
-  ];
-
-  const nextFlow = {
-    ...flow,
-    manualLayout: flow.manualLayout || manualLayout,
-    nodes: [...flow.nodes, nextNode],
-    edges: nextEdges,
-    activeEndNodeId: nodeId,
-  };
-  return manualLayout ? normalizeBoundarySelection(nextFlow) : normalizeBoundarySelection(layoutFlow(nextFlow));
+  void boundaryType;
+  void manualLayout;
+  // Single-boundary model: start/end blocks are fixed and unique.
+  return normalizeBoundaryNodes(flow);
 }
 
 function toBackendFlowSchema(flow: Flow, overrideId?: string, overrideName?: string): BackendFlowSchema {
-  const stateNodes = flow.nodes.filter((n) => n.type === "state");
+  const normalizedFlow = normalizeBoundaryNodes(flow);
+  const stateNodes = normalizedFlow.nodes.filter((n) => n.type === "state");
   const stateIds = new Set(stateNodes.map((n) => n.id));
 
-  const activeStartId = flow.activeStartNodeId ?? "start";
-  const activeEndId = flow.activeEndNodeId ?? "end";
-  const startEdge = flow.edges.find((e) => e.source === activeStartId && stateIds.has(e.target));
+  const startEdge = normalizedFlow.edges.find((e) => e.source === "start" && stateIds.has(e.target));
   const initialState = startEdge?.target ?? stateNodes[0]?.id ?? "state_1";
   const terminalSources = new Set(
-    flow.edges.filter((e) => stateIds.has(e.source) && e.target === activeEndId).map((e) => e.source),
+    normalizedFlow.edges.filter((e) => stateIds.has(e.source) && e.target === "end").map((e) => e.source),
   );
 
-  const transitions = flow.edges
+  const transitions = normalizedFlow.edges
     .filter(
       (e) => stateIds.has(e.source) && stateIds.has(e.target) && !terminalSources.has(e.source),
     )
@@ -357,6 +367,7 @@ export function useFlowGeneration() {
   const [temporaryFlows, setTemporaryFlows] = useState<Record<string, TemporaryFlowEntry>>({});
   const [selectedFlowSource, setSelectedFlowSource] = useState<FlowSelectionSource>(null);
   const [selectedFlowId, setSelectedFlowId] = useState<FlowSelectionId>(null);
+  const hasAutoInitializedRef = useRef(false);
 
   const selectedRef = useRef<{ source: FlowSelectionSource; id: FlowSelectionId }>({
     source: null,
@@ -398,7 +409,7 @@ export function useFlowGeneration() {
     (updater: (current: Flow) => Flow) => {
       setFlow((prev) => {
         if (!prev) return prev;
-        const next = normalizeBoundarySelection(normalizeFlowSkills(updater(prev)));
+        const next = normalizeBoundaryNodes(normalizeFlowSkills(updater(prev)));
         syncTemporarySnapshot(next);
         return next;
       });
@@ -412,7 +423,7 @@ export function useFlowGeneration() {
       try {
         if (source === "saved") {
           const saved = await getFlow(flowId);
-          setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(saved))));
+          setFlow(normalizeBoundaryNodes(layoutFlow(normalizeBoundaryNodes(normalizeFlowSkills(saved)))));
           setSelectedFlowSource("saved");
           setSelectedFlowId(flowId);
           return;
@@ -448,7 +459,7 @@ export function useFlowGeneration() {
         }
       : createEmptyTemporaryFlow(tempId);
     const normalizedTempFlow = flow
-      ? normalizeBoundarySelection(normalizeFlowSkills(tempFlow))
+      ? normalizeBoundaryNodes(normalizeFlowSkills(tempFlow))
       : normalizeFlowSkills(tempFlow);
 
     setTemporaryFlows((prev) => ({
@@ -463,6 +474,14 @@ export function useFlowGeneration() {
     setSelectedFlowSource("temporary");
     setSelectedFlowId(tempId);
   }, [flow, temporaryFlows]);
+
+  useEffect(() => {
+    if (hasAutoInitializedRef.current) return;
+    if (flow || selectedFlowSource || selectedFlowId) return;
+
+    hasAutoInitializedRef.current = true;
+    createTemporaryFlow();
+  }, [createTemporaryFlow, flow, selectedFlowId, selectedFlowSource]);
 
   const saveCurrentFlow = useCallback(
     async (name?: string) => {
@@ -483,7 +502,7 @@ export function useFlowGeneration() {
       await saveFlow(payload);
 
       const savedGraph = await getFlow(newId);
-      setFlow(normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(savedGraph))));
+      setFlow(normalizeBoundaryNodes(layoutFlow(normalizeBoundaryNodes(normalizeFlowSkills(savedGraph)))));
       setSelectedFlowSource("saved");
       setSelectedFlowId(newId);
       await refreshSavedFlows();
@@ -520,7 +539,7 @@ export function useFlowGeneration() {
         const result = await generateFlow(content);
 
         if (result.flow) {
-          const laidOut = normalizeBoundarySelection(layoutFlow(normalizeFlowSkills(result.flow)));
+          const laidOut = normalizeBoundaryNodes(layoutFlow(normalizeBoundaryNodes(normalizeFlowSkills(result.flow))));
           setFlow(laidOut);
 
           if (selectedRef.current.source === "temporary") {
@@ -735,20 +754,6 @@ export function useFlowGeneration() {
     [mutateFlow],
   );
 
-  const setActiveStartNodeId = useCallback(
-    (nodeId: string) => {
-      mutateFlow((prev) => ({ ...prev, activeStartNodeId: nodeId }));
-    },
-    [mutateFlow],
-  );
-
-  const setActiveEndNodeId = useCallback(
-    (nodeId: string) => {
-      mutateFlow((prev) => ({ ...prev, activeEndNodeId: nodeId }));
-    },
-    [mutateFlow],
-  );
-
   const addEdgeToFlow = useCallback(
     (source: string, target: string) => {
       mutateFlow((prev) => {
@@ -777,6 +782,7 @@ export function useFlowGeneration() {
       mutateFlow((prev) => {
         const node = prev.nodes.find((n) => n.id === nodeId);
         if (!node) return prev;
+        if (node.type === "start" || node.type === "end") return prev;
 
         const copyId = `${node.type}_${crypto.randomUUID().slice(0, 8)}`;
         const copyNode = {
@@ -804,7 +810,7 @@ export function useFlowGeneration() {
           nodes: [...prev.nodes, copyNode],
           edges: [...prev.edges, ...copiedEdges],
         };
-        return prev.manualLayout ? normalizeBoundarySelection(nextFlow) : layoutFlow(nextFlow);
+        return prev.manualLayout ? normalizeBoundaryNodes(nextFlow) : normalizeBoundaryNodes(layoutFlow(normalizeBoundaryNodes(nextFlow)));
       });
     },
     [mutateFlow],
@@ -815,6 +821,7 @@ export function useFlowGeneration() {
       mutateFlow((prev) => {
         const node = prev.nodes.find((n) => n.id === nodeId);
         if (!node) return prev;
+        if (node.type === "start" || node.type === "end") return prev;
 
         const incoming = prev.edges.filter((e) => e.target === nodeId);
         const outgoing = prev.edges.filter((e) => e.source === nodeId);
@@ -839,8 +846,8 @@ export function useFlowGeneration() {
           edges: bridgedEdges,
         };
         return prev.manualLayout
-          ? normalizeBoundarySelection(nextFlow)
-          : normalizeBoundarySelection(layoutFlow(nextFlow));
+          ? normalizeBoundaryNodes(nextFlow)
+          : normalizeBoundaryNodes(layoutFlow(normalizeBoundaryNodes(nextFlow)));
       });
     },
     [mutateFlow],
@@ -913,8 +920,6 @@ export function useFlowGeneration() {
     deleteNode,
     duplicateNode,
     renameNode,
-    setActiveStartNodeId,
-    setActiveEndNodeId,
     addEdgeToFlow,
     removeEdgeFromFlow,
     validateForExecutionOrSave,

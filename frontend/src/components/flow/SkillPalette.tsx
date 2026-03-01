@@ -8,6 +8,7 @@ import {
   normalizeSkillToken,
   prettifySkillName,
 } from "@/services/skillSchemaService";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SkillInfo } from "@/types";
 
 interface SkillPaletteProps {
@@ -18,11 +19,6 @@ const EXECUTOR_LABELS: Record<string, string> = {
   robot: "Robot",
   io_robot: "I/O",
 };
-
-const BOUNDARY_BLOCKS = [
-  { type: "start", label: "Start" },
-  { type: "end", label: "End" },
-] as const;
 
 const PALETTE_ALLOWED_SKILLS = new Set([
   "move_joint",
@@ -54,6 +50,8 @@ export function SkillPalette({ className }: SkillPaletteProps) {
     return acc;
   }, {});
   const knownSkillNames = visibleSkills.map((skill) => skill.name);
+  const getSkillDescription = (skill: SkillInfo): string =>
+    skill.description?.trim() || "No description available.";
 
   return (
     <div className={className}>
@@ -82,39 +80,6 @@ export function SkillPalette({ className }: SkillPaletteProps) {
             aria-label="Resize skill palette"
           />
           <div className="px-4 py-3 pt-4 overflow-auto" style={{ height: `${size}px` }}>
-            <div className="mb-3">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <Cpu size={12} className="text-muted-foreground" />
-                <span className="forgis-text-caption font-forgis-digit uppercase text-muted-foreground tracking-wide">
-                  Blocks
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {BOUNDARY_BLOCKS.map((block) => (
-                  <div
-                    key={block.type}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(
-                        "application/forgis-block",
-                        JSON.stringify({
-                          block_type: block.type,
-                        }),
-                      );
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-muted/60 cursor-grab active:cursor-grabbing transition-colors select-none"
-                    title={`Add ${block.label} block`}
-                  >
-                    <GripVertical size={10} className="text-muted-foreground/50 shrink-0" />
-                    <span className="forgis-text-label font-forgis-digit text-[var(--gunmetal)] dark:text-foreground whitespace-nowrap">
-                      {block.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             {skillsError && (
               <p className="forgis-text-label text-red-400 font-forgis-body">{skillsError}</p>
             )}
@@ -131,29 +96,44 @@ export function SkillPalette({ className }: SkillPaletteProps) {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {items.map((skill) => (
-                      <div
-                        key={skill.name}
-                        draggable
-                        onDragStart={(e) => {
-                          const canonicalSkill = canonicalizeSkillName(skill.name, knownSkillNames);
-                          e.dataTransfer.setData(
-                            "application/forgis-skill",
-                            JSON.stringify({
-                              skill: canonicalSkill,
-                              executor_type: skill.executor_type,
-                              description: skill.description,
-                            }),
-                          );
-                          e.dataTransfer.effectAllowed = "move";
-                        }}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-muted/60 cursor-grab active:cursor-grabbing transition-colors select-none"
-                        title={skill.description}
-                      >
-                        <GripVertical size={10} className="text-muted-foreground/50 shrink-0" />
-                        <span className="forgis-text-label font-forgis-digit text-[var(--gunmetal)] dark:text-foreground whitespace-nowrap">
-                          {prettifySkillName(skill.name)}
-                        </span>
-                      </div>
+                      <Tooltip key={skill.name}>
+                        <TooltipTrigger asChild>
+                          <div
+                            draggable
+                            onDragStart={(e) => {
+                              const canonicalSkill = canonicalizeSkillName(skill.name, knownSkillNames);
+                              e.dataTransfer.setData(
+                                "application/forgis-skill",
+                                JSON.stringify({
+                                  skill: canonicalSkill,
+                                  executor_type: skill.executor_type,
+                                  description: skill.description,
+                                }),
+                              );
+                              e.dataTransfer.effectAllowed = "move";
+                            }}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-muted/60 cursor-grab active:cursor-grabbing transition-colors select-none"
+                          >
+                            <GripVertical size={10} className="text-muted-foreground/50 shrink-0" />
+                            <span className="forgis-text-label font-forgis-digit text-[var(--gunmetal)] dark:text-foreground whitespace-nowrap">
+                              {prettifySkillName(skill.name)}
+                            </span>
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent sideOffset={8} className="max-w-64 whitespace-normal">
+                          <p
+                            className="forgis-text-caption text-[var(--tooltip-text)] leading-snug"
+                            style={{
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
+                            {getSkillDescription(skill)}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
                     ))}
                   </div>
                 </div>

@@ -6,7 +6,7 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import BaseModel, Field
 
 from flow import FlowSchema, FlowStatusResponse, StateSchema, StepSchema, TransitionSchema
 
@@ -111,16 +111,6 @@ class FlowGenerateResponse(BaseModel):
     loop: bool = False
     nodes: list[FlowNode] = Field(default_factory=list)
     edges: list[FlowEdge] = Field(default_factory=list)
-    active_start_node_id: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("active_start_node_id", "activeStartNodeId"),
-        serialization_alias="activeStartNodeId",
-    )
-    active_end_node_id: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("active_end_node_id", "activeEndNodeId"),
-        serialization_alias="activeEndNodeId",
-    )
     message: Optional[str] = Field(
         default=None,
         description="Clarification question or error from the LLM planner (no flow generated)",
@@ -141,7 +131,7 @@ def _extract_first_skill_from_frontend(flow: FlowGenerateResponse) -> Optional[s
     if not state_nodes:
         return None
 
-    start_node_id = flow.active_start_node_id or "start"
+    start_node_id = "start"
     initial_edges = [
         edge
         for edge in flow.edges
@@ -262,8 +252,6 @@ def convert_backend_to_frontend(flow: FlowSchema) -> FlowGenerateResponse:
         loop=flow.loop,
         nodes=nodes,
         edges=edges,
-        active_start_node_id=start_node_id,
-        active_end_node_id=end_node_id,
     )
 
 
@@ -288,11 +276,10 @@ def convert_frontend_to_backend(
     start_edges = [
         edge
         for edge in frontend_flow.edges
-        if edge.source == (frontend_flow.active_start_node_id or "start")
-        and edge.target in state_ids
+        if edge.source == "start" and edge.target in state_ids
     ]
     initial_state = start_edges[0].target if start_edges else state_nodes[0].id
-    active_end_id = frontend_flow.active_end_node_id or "end"
+    active_end_id = "end"
     terminal_sources = {
         edge.source
         for edge in frontend_flow.edges

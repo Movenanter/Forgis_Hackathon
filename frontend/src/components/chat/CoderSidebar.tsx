@@ -44,7 +44,7 @@ export function CoderSidebar({
   return (
     <div
       className={cn(
-        "relative flex flex-col border-l transition-[width] duration-250 ease-in-out overflow-hidden",
+        "relative flex h-full min-h-0 flex-col border-l transition-[width] duration-250 ease-in-out overflow-hidden",
         collapsed ? "w-9" : "w-80"
       )}
       style={{
@@ -62,51 +62,13 @@ export function CoderSidebar({
       </button>
 
       {!collapsed && (
-        <div className="flex flex-col pt-10 px-3 pb-0 overflow-hidden h-full">
+        <div className="grid h-full min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden pt-10 px-3 pb-0">
           <h2 className="forgis-text-title font-normal uppercase text-[var(--gunmetal-50)] leading-none font-forgis-digit mb-3">
             Chat
           </h2>
 
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto flex flex-col gap-2 pb-2">
-            {/* Welcome message always shown first */}
-            <div
-              className="self-start text-foreground max-w-[90%] px-3 py-2 rounded-lg rounded-bl-sm forgis-text-body leading-snug font-forgis-body"
-              style={{ background: "var(--chat-assistant-bg)" }}
-            >
-              Welcome! Describe a robot task and I'll generate an execution flow for you.
-            </div>
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={cn(
-                  "max-w-[90%] px-3 py-2 rounded-lg forgis-text-body leading-snug break-words whitespace-pre-wrap text-foreground font-forgis-body",
-                  msg.role === "user"
-                    ? "self-end rounded-br-sm border"
-                    : "self-start rounded-bl-sm"
-                )}
-                style={
-                  msg.role === "user"
-                    ? { background: "var(--chat-user-bg)", borderColor: "var(--chat-user-border)" }
-                    : { background: "var(--chat-assistant-bg)" }
-                }
-              >
-                {msg.content}
-              </div>
-            ))}
-            {loading && (
-              <div
-                className="self-start text-[var(--gunmetal-50)] max-w-[90%] px-3 py-2 rounded-lg rounded-bl-sm forgis-text-body italic opacity-70 font-forgis-body"
-                style={{ background: "var(--chat-assistant-bg)" }}
-              >
-                Thinking...
-              </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
-
           {/* Input form */}
-          <form className="flex items-end gap-1.5 py-2.5 border-t border-border" onSubmit={handleSubmit}>
+          <form className="flex items-end gap-1.5 border-b border-border pb-2.5 mb-2" onSubmit={handleSubmit}>
             <textarea
               ref={textareaRef}
               className="flex-1 px-2.5 py-2 bg-input border border-border rounded-md text-foreground forgis-text-body outline-none focus:border-[var(--tiger)] placeholder:text-muted-foreground font-forgis-body resize-none overflow-hidden"
@@ -135,6 +97,46 @@ export function CoderSidebar({
               <Send size={14} />
             </button>
           </form>
+
+          {/* Messages */}
+          <div className="min-h-0 overflow-y-auto pb-2">
+            <div className="flex flex-col gap-2">
+            {/* Welcome message always shown first */}
+              <div
+                className="self-start text-foreground max-w-[90%] px-3 py-2 rounded-lg rounded-bl-sm forgis-text-body leading-snug font-forgis-body"
+                style={{ background: "var(--chat-assistant-bg)" }}
+              >
+                Welcome! Drag skills into the canvas to build manually, or describe a robot task and I will generate the flow.
+              </div>
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={cn(
+                    "max-w-[90%] px-3 py-2 rounded-lg forgis-text-body leading-snug break-words whitespace-pre-wrap text-foreground font-forgis-body",
+                    msg.role === "user"
+                      ? "self-end rounded-br-sm border"
+                      : "self-start rounded-bl-sm"
+                  )}
+                  style={
+                    msg.role === "user"
+                      ? { background: "var(--chat-user-bg)", borderColor: "var(--chat-user-border)" }
+                      : { background: "var(--chat-assistant-bg)" }
+                  }
+                >
+                  {msg.content}
+                </div>
+              ))}
+              {loading && (
+                <div
+                  className="self-start text-[var(--gunmetal-50)] max-w-[90%] px-3 py-2 rounded-lg rounded-bl-sm forgis-text-body italic opacity-70 font-forgis-body"
+                  style={{ background: "var(--chat-assistant-bg)" }}
+                >
+                  Thinking...
+                </div>
+              )}
+              <div ref={bottomRef} />
+            </div>
+          </div>
         </div>
       )}
 
