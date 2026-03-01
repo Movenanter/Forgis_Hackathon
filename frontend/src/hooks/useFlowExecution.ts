@@ -19,7 +19,6 @@ import type {
 export function useFlowExecution(
   flow: Flow | null,
   executionFlowId?: string,
-  onServerEvent?: (msg: ServerMessage) => void,
 ) {
   const [flowStatus, setFlowStatus] = useState<FlowExecStatus>("idle");
   const [nodeStates, setNodeStates] = useState<Record<string, NodeExecState>>({});
@@ -32,7 +31,6 @@ export function useFlowExecution(
 
   const handleMessage = useCallback(
     (msg: ServerMessage) => {
-      onServerEvent?.(msg);
       switch (msg.type) {
         case "connected":
           break;
@@ -95,12 +93,6 @@ export function useFlowExecution(
           break;
 
         case "waiting_condition":
-          break;
-
-        case "camera_frame":
-          break;
-
-        case "bounding_box":
           break;
 
         case "step_started": {
@@ -180,7 +172,7 @@ export function useFlowExecution(
 
       }
     },
-    [flow, onServerEvent]
+    [flow]
   );
 
   // Keep ref updated with latest handleMessage to avoid stale closures in WebSocket

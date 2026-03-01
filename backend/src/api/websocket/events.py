@@ -32,9 +32,6 @@ class EventType(str, Enum):
     ROBOT_STATE = "robot_state"
     ABB_CONTROLLER_LOG = "abb_controller_log"
 
-    # Camera events
-    CAMERA_FRAME = "camera_frame"
-
     # Connection events
     CONNECTED = "connected"
     PING = "ping"

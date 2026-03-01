@@ -16,16 +16,11 @@ Usage:
     #     gripper_grip_in(grip),  move_joint(retreat)]
 
 Grip-verified pick (used by compiler for the retry-loop story):
-    pre  = pick_pre("right_A", registry)   # approach → open → interact → grip → read_pos
+    pre  = pick_pre("right_A", registry)   # approach → open → interact → grip → read_io_signal
     miss = pick_retreat("right_A", registry)  # retreat to approach position for retry
 """
 
 from .registry import WorkspaceRegistry
-
-# Minimum gripper jaw opening (mm) required to consider a grip successful.
-# ABB Smart Gripper returns ~0 when closed on air, >0 when holding a part.
-GRIP_THRESHOLD_MM = 3.0
-
 
 def _step(step_id: str, skill: str, params: dict, timeout_ms: int = 30000) -> dict:
     """Build a raw step dict compatible with StepSchema."""
@@ -89,23 +84,24 @@ def pick_pre(
     grip_check_var: str = "grip_check",
 ) -> list[dict]:
     """
-    First half of a grip-verified pick: approach → open → interact → grip → read_pos.
+    First half of a grip-verified pick: approach → open → interact → grip → read_io_signal.
 
-    The last step (read_gripper_position) stores its result in ``grip_check_var`` so
+    The last step (read_io_signal) stores its result in ``grip_check_var`` so
     that the compiler can add a conditional transition:
-        "{{grip_check.position}} > GRIP_THRESHOLD_MM"  → success → place
+        "{{grip_check.value}} >= GRIP_MIN_VALUE"       → success → place
         sequential fallback                             → miss    → pick_retreat + retry
 
-    The read step uses error_handling="skip" so that a failed RWS read is treated
+    The read step uses error_handling="skip" so that a failed IO read (value below threshold)
     as a miss (grip_check variable stays unset → condition evaluates to False).
     """
     arm = registry.get_location(location)["arm"]
     p = prefix or f"pick_{location}"
+    grip_signal = _ARM_GRIP_SIGNAL.get(arm, "hand_ActualPosition_R")
 
     read_step = _step(
-        f"{p}_readpos",
-        "read_gripper_position",
-        {"task_name": arm},
+        f"{p}_readio",
+        "read_io_signal",
+        {"signal_name": grip_signal, "min_value": GRIP_MIN_VALUE},
         timeout_ms=10000,
     )
     read_step["store_result"] = grip_check_var

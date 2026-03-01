@@ -5,11 +5,11 @@ This is the final step before handing off to the existing flow engine.
 It is intentionally small and deterministic — no LLM, no coordinates, no logic.
 
 Each pick action generates TWO states and a conditional retry loop:
-  - "a{i}_pick_{loc}"        approach → open → interact → grip → read_pos
+  - "a{i}_pick_{loc}"        approach → open → interact → grip → read_io_signal
   - "a{i}_pick_{loc}_retry"  retreat (moves back to approach for next attempt)
 
 Transitions from the pick state:
-  - conditional  → next action IF {{grip_check.position}} > GRIP_THRESHOLD_MM
+  - conditional  → next action IF {{grip_check.value}} >= GRIP_MIN_VALUE
   - sequential   → retry state  (fallback when condition is False or unset)
   - sequential   → pick state   (retry loops back)
 
@@ -33,7 +33,7 @@ import skills.robot  # noqa: F401 — triggers @register_skill decorators
 from flow.schemas import FlowSchema, StateSchema, StepSchema, TransitionSchema
 from skills.registry import get_skill
 
-from .primitives import GRIP_THRESHOLD_MM, go_home, pick_pre, pick_retreat, place
+from .primitives import GRIP_MIN_VALUE, go_home, pick_pre, pick_retreat, place
 from .registry import get_registry
 
 
@@ -42,8 +42,8 @@ def compile_flow(task_plan: list[dict], flow_id: str = "generated_flow") -> Flow
     Convert a symbolic task plan into a FlowSchema the flow engine can execute.
 
     Pick actions automatically include grip verification and a retry loop:
-    the robot reads its gripper position after each grip attempt and retries
-    if the jaw closed fully on air (position <= GRIP_THRESHOLD_MM).
+    the robot reads hand_ActualPosition IO after each grip attempt and retries
+    if the value is below GRIP_MIN_VALUE.
 
     Args:
         task_plan: List of action dicts from the LLM planner, e.g.:
@@ -136,7 +136,7 @@ def compile_flow(task_plan: list[dict], flow_id: str = "generated_flow") -> Flow
                     type="conditional",
                     from_state=primary_state,
                     to_state=next_primary,
-                    condition=f"{{{{grip_check.position}}}} > {GRIP_THRESHOLD_MM}",
+                    condition=f"{{{{grip_check.value}}}} >= {GRIP_MIN_VALUE}",
                 ))
             # Miss (or unreadable position) → retreat and retry
             transitions.append(TransitionSchema(

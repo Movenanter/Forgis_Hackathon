@@ -112,7 +112,7 @@ Rules:
 2. Every step `id` must be unique across the entire flow.
 3. `initial_state` must match one of the state names.
 4. Transitions chain states in execution order. The last state has no outgoing transition.
-5. All `executor` values must be "robot" for robot skills, "camera" for camera skills.
+5. Use `executor` = "robot" for robot skills.
 6. For `move_joint`, always provide `target_joints_deg` (6 floats, degrees),
    `task_name`, and `external_axes` (6 floats; unused = 9e9).
 7. For gripper skills, always provide `task_name`. Use `stop_before: true` for
@@ -249,9 +249,9 @@ Each element must be exactly one of:
 Use ONLY the location names listed below. Do not invent new locations.
 
 IMPORTANT: Every "pick" action automatically includes grip verification and retry.
-After gripping, the robot reads its own gripper jaw position. If the jaw closed on
-air (no part detected), it retreats and retries automatically — no extra actions
-needed from you. Just output a normal pick action.
+After gripping, the robot reads gripper IO (`hand_ActualPosition_R/L`). If the value
+is too low (no part detected), it retreats and retries automatically — no extra
+actions needed from you. Just output a normal pick action.
 
 If the instruction is ambiguous or references a location you cannot map,
 respond with a short clarification question as plain text (NOT JSON).

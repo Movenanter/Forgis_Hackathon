@@ -9,14 +9,11 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from camera_capture_store import CameraCaptureStore
-from .routes import flows_router, skills_router, camera_router
+from .routes import flows_router, skills_router
 from .routes.flows import set_flow_manager
-from .routes.camera import set_camera_executor, set_capture_store, set_robot_state_provider
 from .websocket import WebSocketManager
 
 if TYPE_CHECKING:
-    from executors.camera_executor import CameraExecutor
     from executors.io_executor import IOExecutor
     from flow.manager import FlowManager
     from nodes.ur_node import RobotNode
@@ -28,7 +25,6 @@ def create_app(
     flow_manager: "FlowManager",
     ws_manager: WebSocketManager,
     robot_node: "RobotNode",
-    camera_executor: "CameraExecutor" = None,
     io_robot_executor: "IOExecutor" = None,
 ) -> FastAPI:
     """
@@ -38,7 +34,6 @@ def create_app(
         flow_manager: FlowManager instance for flow operations.
         ws_manager: WebSocketManager instance for real-time events.
         robot_node: RobotNode for robot state queries.
-        camera_executor: CameraExecutor for camera operations (optional).
 
     Returns:
         Configured FastAPI application.
@@ -60,13 +55,6 @@ def create_app(
         logger.info("FastAPI application starting")
         # Inject flow manager into routes
         set_flow_manager(flow_manager)
-        # Inject camera executor if available
-        if camera_executor:
-            set_camera_executor(camera_executor)
-            set_robot_state_provider(robot_node.get_state_summary)
-            set_capture_store(
-                CameraCaptureStore(base_dir=os.environ.get("CAMERA_DATA_DIR", "/app/data/camera"))
-            )
         yield
         logger.info("FastAPI application shutting down")
 
@@ -89,7 +77,6 @@ def create_app(
     # Include routers
     app.include_router(flows_router)
     app.include_router(skills_router)
-    app.include_router(camera_router)
 
     # WebSocket endpoint
     @app.websocket("/ws")

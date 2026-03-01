@@ -1,0 +1,31 @@
+{
+  "id": "tmp_gripper_read_smoke",
+  "name": "Tmp Gripper Read Smoke",
+  "initial_state": "read_once",
+  "loop": false,
+  "variables": {},
+  "states": [
+    {
+      "name": "read_once",
+      "steps": [
+        {
+          "id": "read_step",
+          "skill": "read_gripper_position",
+          "executor": "robot",
+          "params": {
+            "task_name": "T_ROB_R"
+          },
+          "store_result": null,
+          "error_handling": {
+            "strategy": "stop",
+            "max_retries": 3,
+            "retry_delay_ms": 1000,
+            "fallback_skill": null
+          },
+          "timeout_ms": 60000
+        }
+      ]
+    }
+  ],
+  "transitions": []
+}

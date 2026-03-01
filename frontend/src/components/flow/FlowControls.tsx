@@ -1,4 +1,4 @@
-import { Play, Pause, Flag, RotateCcw, Loader2, Camera, CameraOff } from "lucide-react";
+import { Play, Pause, Flag, RotateCcw, Loader2 } from "lucide-react";
 import type { FlowExecStatus } from "@/types";
 
 interface FlowControlsProps {
@@ -9,13 +9,6 @@ interface FlowControlsProps {
   onResume: () => void;
   onFinish: () => void;
   onReset: () => void;
-  cameraConnected: boolean;
-  cameraStreaming: boolean;
-  cameraBusy: boolean;
-  onStartCamera: () => void;
-  onStopCamera: () => void;
-  onCaptureSnapshot: () => void;
-  lastCaptureId?: string | null;
 }
 
 export function FlowControls({
@@ -26,41 +19,9 @@ export function FlowControls({
   onResume,
   onFinish,
   onReset,
-  cameraConnected,
-  cameraStreaming,
-  cameraBusy,
-  onStartCamera,
-  onStopCamera,
-  onCaptureSnapshot,
-  lastCaptureId,
 }: FlowControlsProps) {
   return (
     <div className="flex items-center gap-2">
-      {cameraStreaming ? (
-        <button
-          onClick={onStopCamera}
-          disabled={cameraBusy}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-muted text-foreground forgis-text-label font-normal font-forgis-digit cursor-pointer border-none hover:bg-muted/70 disabled:opacity-60"
-        >
-          <CameraOff size={12} /> Stop Cam
-        </button>
-      ) : (
-        <button
-          onClick={onStartCamera}
-          disabled={cameraBusy}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-muted text-foreground forgis-text-label font-normal font-forgis-digit cursor-pointer border-none hover:bg-muted/70 disabled:opacity-60"
-        >
-          <Camera size={12} /> Start Cam
-        </button>
-      )}
-      <button
-        onClick={onCaptureSnapshot}
-        disabled={cameraBusy || !cameraConnected}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-muted text-foreground forgis-text-label font-normal font-forgis-digit cursor-pointer border-none hover:bg-muted/70 disabled:opacity-60"
-      >
-        <Camera size={12} /> Capture
-      </button>
-
       {flowStatus === "idle" && (
         <button
           onClick={onStart}
@@ -136,14 +97,6 @@ export function FlowControls({
       {flowStatus !== "idle" && (
         <span className="forgis-text-detail text-muted-foreground uppercase tracking-wider ml-2 font-forgis-digit">
           {flowStatus}
-        </span>
-      )}
-      <span className="forgis-text-detail text-muted-foreground uppercase tracking-wider ml-2 font-forgis-digit">
-        Cam {cameraConnected ? "ready" : "offline"}
-      </span>
-      {lastCaptureId && (
-        <span className="forgis-text-detail text-muted-foreground font-forgis-digit">
-          Capture {lastCaptureId.slice(0, 8)}
         </span>
       )}
     </div>

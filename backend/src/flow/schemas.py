@@ -32,7 +32,7 @@ class StepSchema(BaseModel):
 
     id: str = Field(..., min_length=1, description="Unique step identifier")
     skill: str = Field(..., min_length=1, description="Skill name to execute")
-    executor: Literal["robot", "camera", "io_robot", "io_machine"] = Field(
+    executor: Literal["robot", "io_robot", "io_machine"] = Field(
         default="robot", description="Executor type for this step"
     )
     params: dict = Field(default_factory=dict, description="Skill parameters")

@@ -56,7 +56,7 @@ export async function fetchSkillByName(skillName: string): Promise<SkillInfo> {
 export interface BackendFlowStep {
   id: string;
   skill: string;
-  executor: "robot" | "camera" | "io_robot" | "io_machine";
+  executor: "robot" | "io_robot" | "io_machine";
   params?: Record<string, unknown>;
   store_result?: string | null;
   error_handling?: {

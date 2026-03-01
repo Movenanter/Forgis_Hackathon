@@ -343,7 +343,7 @@ function toBackendFlowSchema(flow: Flow, overrideId?: string, overrideName?: str
     steps: (n.steps ?? []).map((s) => ({
       id: s.id,
       skill: canonicalizeSkillName(s.skill),
-      executor: (s.executor as "robot" | "camera" | "io_robot" | "io_machine") ?? "robot",
+      executor: (s.executor as "robot" | "io_robot" | "io_machine") ?? "robot",
       params: sanitizeParams(s.params ?? {}),
     })),
   }));

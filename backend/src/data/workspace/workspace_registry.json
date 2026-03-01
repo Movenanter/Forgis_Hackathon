@@ -96,25 +96,6 @@
     }
 
   },
-
-  "camera_calibration": {
-    "camera_id": "trust_usb_webcam",
-    "intrinsics": {
-      "fx": null,
-      "fy": null,
-      "cx": null,
-      "cy": null,
-      "distortion_model": "plumb_bob",
-      "distortion_coeffs": []
-    },
-    "extrinsics_to_robot_base": {
-      "frame_id": "camera_optical_frame",
-      "robot_base_frame": "base",
-      "translation_mm": [null, null, null],
-      "rotation_quat_xyzw": [null, null, null, null]
-    }
-  },
-
   "gripper_config": {
     "open_position": 20.0,
     "hold_force": 10.0
