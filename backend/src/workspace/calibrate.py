@@ -1,22 +1,25 @@
 """
-Calibration helper — read current TCP position from the ABB robot and
-print it formatted ready to paste into workspace_registry.json.
+Calibration helper — read current joint angles from the ABB robot and
+print them formatted ready to paste into workspace_registry.json.
 
-Workflow:
+Since all motion is move_joint, you need joint angles — NOT TCP cartesian positions.
+
+Workflow for each pose (approach / interact / retreat):
   1. Jog the robot arm to the desired position using the teach pendant
-  2. Run this script
+  2. Run this script with the correct --pose flag
   3. Copy the printed JSON into workspace_registry.json under the correct location
 
 Run from backend/src/:
-    python -m workspace.calibrate --arm right --location right_A --pose interact
     python -m workspace.calibrate --arm right --location right_A --pose approach
+    python -m workspace.calibrate --arm right --location right_A --pose interact
+    python -m workspace.calibrate --arm right --location right_A --pose retreat
+    python -m workspace.calibrate --arm right --location right_home --pose home
 
 Arguments:
     --arm       right | left
     --location  name of the location in the registry (e.g. right_A)
-    --pose      which pose you jogged to: approach | interact | retreat
+    --pose      which pose you jogged to: approach | interact | retreat | home
     --ip        robot IP (default: 192.168.125.1)
-    --approach-offset  Z offset in mm added to interact Z for approach/retreat (default: 150)
 """
 
 import argparse
@@ -31,8 +34,13 @@ MECH_UNITS = {
 }
 
 
-def read_tcp(ip: str, arm: str) -> tuple[list[float], list[float], list[int]]:
-    """Connect to ABB and read current TCP cartesian position for the given arm."""
+def read_joints(ip: str, arm: str) -> tuple[list[float], list[float]]:
+    """Connect to ABB and read current joint angles for the given arm.
+
+    Returns:
+        robot_joints   — 6 floats, degrees (rax_1 .. rax_6)
+        external_axes  — 6 floats (eax_a .. eax_f); unused axes are 9e9
+    """
     from rws_py.rws_config import RWSConfig
     from rws_py.rws_py_client import RWSPy
 
@@ -40,69 +48,49 @@ def read_tcp(ip: str, arm: str) -> tuple[list[float], list[float], list[int]]:
     config = RWSConfig(rw_version=7, ip=ip, port="80", user="Default User", password="robotics")
 
     with RWSPy(config) as rws:
-        pose, confdata = rws.robot_get_cartesian(mech_unit=mech_unit)
+        joints, ext = rws.robot_get_joint_positions(mech_unit=mech_unit)
 
-    x, y, z, q1, q2, q3, q4 = pose
-    return [x, y, z], [q1, q2, q3, q4], confdata
+    return joints, ext
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Read current robot TCP and format for workspace registry")
+    parser = argparse.ArgumentParser(
+        description="Read current robot joint angles and format for workspace registry"
+    )
     parser.add_argument("--arm",      required=True, choices=["right", "left"])
     parser.add_argument("--location", required=True, help="Registry location name, e.g. right_A")
-    parser.add_argument("--pose",     required=True, choices=["approach", "interact", "retreat"])
+    parser.add_argument("--pose",     required=True, choices=["approach", "interact", "retreat", "home"])
     parser.add_argument("--ip",       default="192.168.125.1")
-    parser.add_argument("--approach-offset", type=float, default=150.0,
-                        help="Z offset in mm above interact for approach/retreat poses")
     args = parser.parse_args()
 
-    print(f"Reading TCP position from {args.ip} — arm: {args.arm} ({MECH_UNITS[args.arm]}) ...")
+    mech_unit = MECH_UNITS[args.arm]
+    task_name = f"T_ROB_{'R' if args.arm == 'right' else 'L'}"
+
+    print(f"Reading joint angles from {args.ip} — arm: {args.arm} ({mech_unit}) ...")
 
     try:
-        position_mm, orientation_quat, confdata = read_tcp(args.ip, args.arm)
+        robot_joints, external_axes = read_joints(args.ip, args.arm)
     except Exception as e:
         print(f"ERROR: Could not read from robot — {e}")
         sys.exit(1)
 
-    print(f"Raw TCP: position={position_mm}, quat={orientation_quat}, conf={confdata}\n")
+    print(f"\nRaw joints:  {[round(v, 2) for v in robot_joints]}")
+    print(f"Ext axes:    {[round(v, 2) for v in external_axes]}")
 
-    # If reading the interact pose, also generate approach/retreat automatically
-    if args.pose == "interact":
-        approach_position = [position_mm[0], position_mm[1], position_mm[2] + args.approach_offset]
+    speed = "v100" if args.pose == "interact" else ("v400" if args.pose == "home" else "v200")
+    zone  = "fine" if args.pose in ("interact", "home") else "z10"
 
-        print("--- Paste this into your workspace_registry.json ---\n")
-        print(f'"{args.location}": {{')
-        print(f'  "description": "{args.location} — {args.arm} arm",')
-        print(f'  "type": "pick_zone",')
-        print(f'  "arm": "T_ROB_{"R" if args.arm == "right" else "L"}",')
-        print(f'  "poses": {{')
+    pose_data = {
+        "motion_type": "joint",
+        "target_joints_deg": [round(v, 2) for v in robot_joints],
+        "external_axes": [round(v, 2) for v in external_axes],
+        "speed": speed,
+        "zone": zone,
+    }
 
-        for pose_name, pos in [("approach", approach_position), ("interact", position_mm), ("retreat", approach_position)]:
-            pose_data = {
-                "motion_type": "linear",
-                "position_mm": [round(v, 2) for v in pos],
-                "orientation_quat": [round(v, 6) for v in orientation_quat],
-                "confdata": confdata,
-                "speed": "v200" if pose_name != "interact" else "v100",
-                "zone": "z10" if pose_name != "interact" else "fine",
-            }
-            print(f'    "{pose_name}": {json.dumps(pose_data, indent=6).replace(chr(10), chr(10) + "    ")},')
-
-        print("  }")
-        print("}")
-
-    else:
-        # Just print the single pose
-        pose_data = {
-            "motion_type": "linear",
-            "position_mm": [round(v, 2) for v in position_mm],
-            "orientation_quat": [round(v, 6) for v in orientation_quat],
-            "confdata": confdata,
-            "speed": "v100" if args.pose == "interact" else "v200",
-            "zone": "fine" if args.pose == "interact" else "z10",
-        }
-        print(f'--- Paste this as "{args.pose}" under "{args.location}" ---\n')
-        print(json.dumps({args.pose: pose_data}, indent=2))
+    print(f'\n--- Paste this as "{args.pose}" under "{args.location}" in workspace_registry.json ---\n')
+    print(json.dumps({args.pose: pose_data}, indent=2))
+    print(f'\n(arm for this location: "{task_name}")')
 
 
 if __name__ == "__main__":

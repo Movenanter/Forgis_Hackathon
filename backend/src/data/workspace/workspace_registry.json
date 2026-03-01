@@ -44,21 +44,21 @@
       "poses": {
         "approach": {
           "motion_type": "joint",
-          "target_joints_deg": [10.0, -90.0, 20.0, 0.0, 70.0, 0.0],
+          "target_joints_deg": [98.0, -17.0, 0.0, -40, 19.0, 0.0],
           "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v200",
           "zone": "z10"
         },
         "interact": {
           "motion_type": "joint",
-          "target_joints_deg": [10.0, -80.0, 30.0, 0.0, 60.0, 0.0],
+          "target_joints_deg": [110.0, -36.0, -16.0, -44.0, 17.0, 0.0],
           "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v100",
           "zone": "fine"
         },
         "retreat": {
           "motion_type": "joint",
-          "target_joints_deg": [10.0, -90.0, 20.0, 0.0, 70.0, 0.0],
+          "target_joints_deg": [98.0, -17.0, 0.0, -40, 19.0, 0.0],
           "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
           "speed": "v200",
           "zone": "z10"
