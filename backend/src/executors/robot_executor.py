@@ -77,10 +77,7 @@ class RobotExecutor(Executor):
         If callers explicitly pass custom names, preserve them.
         """
         if module_name == "MyModule" and proc_name == "my_proc":
-            if task_name == "T_ROB_L":
-                return "MyModule_L", "my_proc_l"
-            if task_name == "T_ROB_R":
-                return "MyModule_R", "my_proc_r"
+            return "MyModule", "my_proc"
         return module_name, proc_name
 
     def _resolve_gripper_entrypoint(
@@ -101,35 +98,8 @@ class RobotExecutor(Executor):
             (module_name == "MyModule" and proc_name == "my_proc")
             or (module_name == "GripperModule" and proc_name == proc_base)
         ):
-            if task_name == "T_ROB_L":
-                return "GripperModule_L", f"{proc_base}_l"
-            if task_name == "T_ROB_R":
-                return "GripperModule_R", f"{proc_base}_r"
             return "GripperModule", proc_base
         return module_name, proc_name
-
-    @staticmethod
-    def _opposite_task(task_name: str) -> Optional[str]:
-        if task_name == "T_ROB_R":
-            return "T_ROB_L"
-        if task_name == "T_ROB_L":
-            return "T_ROB_R"
-        return None
-
-    @staticmethod
-    def _is_reachability_or_configuration_error(error_message: Optional[str]) -> bool:
-        if not error_message:
-            return False
-        text = error_message.lower()
-        indicators = [
-            "not possible to reach",
-            "given robot configuration",
-            "robot configuration",
-            "unreachable",
-            "singular",
-            "configuration",
-        ]
-        return any(token in text for token in indicators)
 
     def _get_last_rapid_error_message(self) -> Optional[str]:
         getter = getattr(self._robot, "get_last_rapid_error", None)
@@ -201,26 +171,9 @@ class RobotExecutor(Executor):
                 self._get_last_rapid_error_message(),
             )
 
+        # Keep gripper execution deterministic: always run on requested task only.
         ok, used_module_name, used_proc_name, error_message = _attempt(task_name)
         executed_task = task_name if ok else None
-
-        if (
-            not ok
-            and self._is_reachability_or_configuration_error(error_message)
-        ):
-            alternative_task = self._opposite_task(task_name)
-            if alternative_task:
-                logger.warning(
-                    "RobotExecutor: %s failed on %s (%s). Retrying on %s.",
-                    command_name,
-                    task_name,
-                    error_message,
-                    alternative_task,
-                )
-                fallback_used = True
-                ok, used_module_name, used_proc_name, error_message = _attempt(alternative_task)
-                if ok:
-                    executed_task = alternative_task
 
         return ok, {
             "requested_task": task_name,
@@ -444,7 +397,7 @@ class RobotExecutor(Executor):
         module_name: str = "MyModule",
         proc_name: str = "my_proc",
         stop_before: bool = True,
-        unload_after: bool = False,
+        unload_after: bool = True,
     ) -> tuple[bool, dict]:
         """Execute ABB g_init command via generated RAPID."""
         return await self._execute_gripper_with_fallback(
@@ -470,7 +423,7 @@ class RobotExecutor(Executor):
         module_name: str = "MyModule",
         proc_name: str = "my_proc",
         stop_before: bool = True,
-        unload_after: bool = False,
+        unload_after: bool = True,
     ) -> tuple[bool, dict]:
         """Execute ABB g_MoveTo command via generated RAPID."""
         return await self._execute_gripper_with_fallback(
@@ -495,7 +448,7 @@ class RobotExecutor(Executor):
         module_name: str = "MyModule",
         proc_name: str = "my_proc",
         stop_before: bool = True,
-        unload_after: bool = False,
+        unload_after: bool = True,
     ) -> tuple[bool, dict]:
         """Execute ABB g_GripIn command via generated RAPID."""
         return await self._execute_gripper_with_fallback(
@@ -519,7 +472,7 @@ class RobotExecutor(Executor):
         module_name: str = "MyModule",
         proc_name: str = "my_proc",
         stop_before: bool = True,
-        unload_after: bool = False,
+        unload_after: bool = True,
     ) -> tuple[bool, dict]:
         """Execute ABB g_GripOut command via generated RAPID."""
         return await self._execute_gripper_with_fallback(

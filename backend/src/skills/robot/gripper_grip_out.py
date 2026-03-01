@@ -24,7 +24,7 @@ class GripperGripOutParams(BaseModel):
         description="RAPID procedure name to run (defaults to task-specific g_grip_out_proc_l/r)",
     )
     stop_before: bool = Field(default=True, description="Call rapid_stop_execution before starting")
-    unload_after: bool = Field(default=False, description="Unload generated RAPID module after execution")
+    unload_after: bool = Field(default=True, description="Unload generated RAPID module after execution")
 
 
 @register_skill
