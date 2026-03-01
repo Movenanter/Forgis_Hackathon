@@ -235,6 +235,102 @@ def _build_system_prompt() -> str:
     return SYSTEM_PROMPT + catalog + EXAMPLE_FLOW
 
 
+WORKSPACE_SYSTEM_PROMPT = """\
+You are a task planner for an ABB YuMi IRB 14000 dual-arm robot cell.
+
+Convert the user's natural language instruction into a JSON array of actions.
+Return ONLY a JSON array — no markdown fences, no explanation.
+
+Each element must be exactly one of:
+  {{"action": "pick",  "from": "<location_name>"}}
+  {{"action": "place", "to":   "<location_name>"}}
+  {{"action": "home",  "at":   "<location_name>"}}
+
+Use ONLY the location names listed below. Do not invent new locations.
+
+If the instruction is ambiguous or references a location you cannot map,
+respond with a short clarification question as plain text (NOT JSON).
+
+═══════════════════════════════════════════════════════════
+AVAILABLE LOCATIONS
+═══════════════════════════════════════════════════════════
+{registry_description}
+
+═══════════════════════════════════════════════════════════
+EXAMPLES
+═══════════════════════════════════════════════════════════
+User: "pick from A, place at B, then go home"
+[
+  {{"action": "pick",  "from": "right_A"}},
+  {{"action": "place", "to":   "right_B"}},
+  {{"action": "home",  "at":   "right_home"}}
+]
+
+User: "move the component from position A to B"
+[
+  {{"action": "pick",  "from": "right_A"}},
+  {{"action": "place", "to":   "right_B"}}
+]
+"""
+
+
+async def plan_workspace(prompt: str) -> Union[FlowSchema, str]:
+    """Convert a natural language instruction into a FlowSchema via the workspace registry.
+
+    The LLM outputs a symbolic task plan (location names only), which is then
+    passed to compile_flow() to fill in actual joint angles from the registry.
+
+    Returns a FlowSchema on success, or a plain-text string for clarification/errors.
+    """
+    from workspace.compiler import compile_flow
+    from workspace.registry import get_registry
+
+    registry = get_registry()
+    system = WORKSPACE_SYSTEM_PROMPT.format(
+        registry_description=registry.describe_for_llm()
+    )
+
+    client = _get_client()
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o")
+
+    logger.info("LLM workspace planner: sending prompt to %s: %r", model, prompt)
+
+    response = await client.chat.completions.create(
+        model=model,
+        temperature=0.1,
+        top_p=0.1,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+    )
+
+    content = response.choices[0].message.content or ""
+    logger.info("LLM workspace planner: raw response length=%d", len(content))
+    logger.debug("LLM workspace planner: raw response: %s", content[:500])
+
+    parsed = _extract_json(content)
+    if parsed is None:
+        # LLM returned plain text — clarification question or unsupported request
+        return content.strip()
+
+    if not isinstance(parsed, list):
+        return "I could not understand the task plan format. Please rephrase your request."
+
+    try:
+        flow = compile_flow(parsed, flow_id=f"ws_{uuid.uuid4().hex[:8]}")
+    except (ValueError, KeyError) as exc:
+        logger.warning("LLM workspace planner: compile_flow failed: %s", exc)
+        return f"I generated a plan but it could not be compiled: {exc}"
+
+    logger.info(
+        "LLM workspace planner: compiled flow %r with %d steps",
+        flow.id,
+        sum(len(s.steps) for s in flow.states),
+    )
+    return flow
+
+
 def _extract_json(text: str) -> dict | None:
     """Try to parse JSON from the LLM response, handling markdown fences."""
     stripped = text.strip()

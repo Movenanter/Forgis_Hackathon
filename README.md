@@ -2,122 +2,126 @@
 
 Natural language to robot execution — no manual programming needed.
 
-Type a goal. The system composes the skills, resolves the geometry, and moves the robot.
+Type a goal. The system figures out the steps, looks up the positions, and moves the robot.
 
 ---
 
 ## The Big Idea
 
-Programming a robot cell today requires expert roboticists writing low-level code by hand. Every new task or layout change means a programmer.
+Programming a robot today requires expert engineers writing low-level code by hand. Every new task or layout change means a programmer.
 
-This project replaces that with a 4-layer pipeline: a natural language prompt goes in, a robot executes the task.
+This project replaces that with a pipeline: a natural language prompt goes in, an ABB YuMi robot executes the task.
 
 ---
 
-## From Prompt to Robot — The 4 Layers
+## How It Works — End to End
 
 ```text
-"pick the component from position A and place it at position B"
-                          |
-                          v
-            ┌─────────────────────────┐
-            │     Layer 1             │
-            │     LLM Planner         │
-            │                         │
-            │  Understands the goal.  │
-            │  Outputs symbolic       │
-            │  actions — no coords.   │
-            └────────────┬────────────┘
-                         |
-              [{"action": "pick",  "from": "right_A"},
-               {"action": "place", "to":   "right_B"}]
-                         |
-                         v
-            ┌─────────────────────────┐
-            │     Layer 2             │
-            │     Motion Primitives   │
-            │     + Pose Resolver     │
-            │                         │
-            │  Expands each action    │
-            │  into a sequence of     │
-            │  skill steps.           │
-            │  Resolves location      │
-            │  names to real robot    │
-            │  coordinates from the   │
-            │  Workspace Registry.    │
-            └────────────┬────────────┘
-                         |
-              pick("right_A") →
-                move_linear(approach)   ← coords from registry
-                gripper_move_to(open)
-                move_linear(interact)   ← coords from registry
-                gripper_grip_in()
-                move_linear(retreat)    ← coords from registry
-                         |
-                         v
-            ┌─────────────────────────┐
-            │     Layer 3             │
-            │     Flow Compiler       │
-            │                         │
-            │  Flattens all steps     │
-            │  into a valid           │
-            │  FlowSchema — the       │
-            │  format the engine      │
-            │  already understands.   │
-            └────────────┬────────────┘
-                         |
-                         v
-            ┌─────────────────────────┐
-            │     Layer 4             │
-            │     Flow Engine         │
-            │     (unchanged)         │
-            │                         │
-            │  Executes each step.    │
-            │  Calls the skill.       │
-            │  Generates RAPID code.  │
-            │  Sends to ABB robot.    │
-            └─────────────────────────┘
+User types:  "pick the component from position A and place it at B"
+                              |
+                              v
+                    ┌──────────────────┐
+                    │   LLM Planner    │
+                    │                  │
+                    │  Understands the │
+                    │  goal. Knows what│
+                    │  locations exist.│
+                    └────────┬─────────┘
+                             |
+                 [{"action": "pick",  "from": "right_A"},
+                  {"action": "place", "to":   "right_B"}]
+                             |
+                             v
+                    ┌──────────────────┐
+                    │ Motion Primitives│
+                    │ + Pose Resolver  │
+                    │                  │
+                    │  Expands actions │
+                    │  into steps.     │
+                    │  Looks up joint  │
+                    │  angles from the │
+                    │  registry.       │
+                    └────────┬─────────┘
+                             |
+                 pick("right_A") expands to:
+                   move_joint(approach)   ← angles from registry
+                   gripper_move_to(open)
+                   move_joint(interact)   ← angles from registry
+                   gripper_grip_in()
+                   move_joint(retreat)    ← angles from registry
+                             |
+                             v
+                    ┌──────────────────┐
+                    │  Flow Compiler   │
+                    │                  │
+                    │  Packs all steps │
+                    │  into a          │
+                    │  FlowSchema.     │
+                    └────────┬─────────┘
+                             |
+                             v
+                    ┌──────────────────┐
+                    │   Flow Engine    │
+                    │   (unchanged)    │
+                    │                  │
+                    │  Executes steps. │
+                    │  Generates RAPID.│
+                    │  Sends to robot. │
+                    └──────────────────┘
 ```
 
 ---
 
-## Key Design Rules
+## Key Rules
 
-- **The LLM never outputs coordinates.** It only outputs location names and actions.
-- **All geometry lives in one place:** `backend/src/data/workspace/workspace_registry.json`
-- **Primitives group skills** into meaningful actions: `pick = approach + open + grasp + lift`
-- **The flow engine is untouched.** Layers 1–3 feed into it without modifying it.
+- **The LLM never outputs coordinates.** It only outputs location names like `right_A`, `right_B`.
+- **All positions live in one file:** `backend/src/data/workspace/workspace_registry.json` — edit this per cell.
+- **Everything else is code.** The LLM, primitives, compiler, and engine never need to change when positions change.
 
 ---
 
 ## Workspace Registry
 
-The registry is the spatial ground truth of the robot cell. It maps semantic names to real calibrated robot positions.
+The registry is the single source of truth for where things are in the robot cell.
+It maps semantic names to calibrated joint angles for the YuMi arms.
 
 ```json
 "right_A": {
   "description": "Pick position A — right arm",
   "arm": "T_ROB_R",
   "poses": {
-    "approach": { "position_mm": [350, 100, 300], "orientation_quat": [1,0,0,0], ... },
-    "interact": { "position_mm": [350, 100, 150], "orientation_quat": [1,0,0,0], ... },
-    "retreat":  { "position_mm": [350, 100, 300], "orientation_quat": [1,0,0,0], ... }
+    "approach": {
+      "motion_type": "joint",
+      "target_joints_deg": [94.5, -11.8, 6.5, -30.4, 13.0, 0.0],
+      "external_axes": [-40.0, 9000000000, 9000000000, 9000000000, 9000000000, 9000000000],
+      "speed": "v200",
+      "zone": "z10"
+    },
+    "interact": { ... },
+    "retreat":  { ... }
   }
 }
 ```
 
-To add a new location: jog the robot arm to the position, read out TCP coordinates, add an entry. No code changes needed.
+**To add a new position:** jog the arm to the target on the teach pendant, read the 6 joint angles displayed, paste them into the registry under `target_joints_deg`. No code changes needed.
+
+**Calibration helper script:**
+
+```bash
+cd backend/src
+python -m workspace.calibrate --arm right --location right_A --pose interact
+```
 
 ---
 
 ## Motion Primitives
 
-Each primitive defines the motion template for a high-level action:
+Each primitive defines the motion template for one high-level action:
 
-| Primitive | Skills executed |
+| Primitive | Steps |
 | --- | --- |
-| `pick(location)` | move_linear(approach) → gripper_move_to(open) → move_linear(interact) → gripper_grip_in() → move_linear(retreat) |
-| `place(location)` | move_linear(approach) → move_linear(interact) → gripper_move_to(release) → move_linear(retreat) |
+| `pick(location)` | move_joint(approach) → gripper_open → move_joint(interact) → gripper_grip → move_joint(retreat) |
+| `place(location)` | move_joint(approach) → move_joint(interact) → gripper_release → move_joint(retreat) |
 | `go_home(location)` | move_joint(home) |
 
 ---
@@ -126,42 +130,58 @@ Each primitive defines the motion template for a high-level action:
 
 ```text
 backend/src/
+  llm/
+    planner.py            — plan_workspace(prompt) → FlowSchema via workspace registry
   workspace/
-    registry.py       — resolve_pose(location, pose) → skill params
-    primitives.py     — pick(), place(), go_home()
-    compiler.py       — compile_flow(task_plan) → FlowSchema
-    test_pipeline.py  — run end-to-end without LLM
+    registry.py           — resolve_pose(location, pose) → joint angles
+    primitives.py         — pick(), place(), go_home()
+    compiler.py           — compile_flow(task_plan) → FlowSchema
+    calibrate.py          — read current TCP from robot → ready to paste into registry
+    clean_modules.py      — unload RAPID modules after a failed run
+    test_pipeline.py      — run full pipeline without LLM
   data/workspace/
-    workspace_registry.json  — calibrated positions (edit this per cell)
+    workspace_registry.json  — calibrated positions (only file to edit per cell)
   flow/
-    schemas.py        — FlowSchema, StepSchema, StateSchema
-    executor.py       — state machine runner
-    manager.py        — flow lifecycle
+    schemas.py            — FlowSchema, StepSchema, StateSchema
+    executor.py           — state machine runner
+    manager.py            — flow lifecycle
   skills/
-    robot/            — move_linear, move_joint, gripper_*
-    camera/           — get_bounding_box, get_label, quality_control
-    io/               — set_digital_output, wait_digital_input
+    robot/                — move_joint, gripper_move_to, gripper_grip_in, gripper_grip_out
+    camera/               — get_bounding_box, get_label, quality_control
+    io/                   — set_digital_output, wait_digital_input
   api/
-    routes/flows.py   — REST endpoints, /generate hook for LLM
+    routes/flows.py       — REST endpoints; POST /api/flows/generate triggers full pipeline
 frontend/
-  src/                — React flow diagram editor + WebSocket monitor
+  src/                    — React flow diagram editor + WebSocket monitor
 ```
 
 ---
 
 ## Testing Without the LLM
 
-Simulate what the LLM would output and run the full pipeline:
+Simulate what the LLM would output and run the full compile → execute pipeline:
 
 ```bash
 cd backend/src
 python -m workspace.test_pipeline
 ```
 
-To also post the compiled flow to the live API and execute it:
+To also POST the compiled flow to the live API and start execution:
 
 ```bash
 python -m workspace.test_pipeline --send
+```
+
+---
+
+## Calling the API Directly
+
+Generate a flow from a prompt (hits LLM → compiler → returns graph for UI):
+
+```bash
+curl -X POST http://localhost:8000/api/flows/generate \
+     -H "Content-Type: application/json" \
+     -d '{"prompt": "pick from A, place at B, then go home"}'
 ```
 
 ---
@@ -174,7 +194,7 @@ python -m workspace.test_pipeline --send
 cd backend
 uv sync
 uv run python src/main.py
-# API available at http://localhost:8000
+# API at http://localhost:8000
 ```
 
 **Frontend:**
@@ -183,5 +203,13 @@ uv run python src/main.py
 cd frontend
 npm install
 npm run dev
-# UI available at http://localhost:5173
+# UI at http://localhost:5173
+```
+
+**Environment variables (backend):**
+
+```text
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-4o       # optional, default: gpt-4o
+ROBOT_IP=192.168.125.1    # optional, default: 192.168.125.1
 ```

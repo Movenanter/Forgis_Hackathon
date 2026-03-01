@@ -559,13 +559,13 @@ async def resume_flow():
 
 @router.post("/generate", response_model=FlowGenerateResponse)
 async def generate_flow(request: FlowGenerateRequest):
-    """Generate a flow from a natural language prompt using the LLM planner."""
-    from llm.planner import plan
+    """Generate a flow from a natural language prompt using the workspace-aware LLM planner."""
+    from llm.planner import plan_workspace
 
     logger.info("generate_flow called with prompt: %r", request.prompt)
 
     try:
-        result = await plan(request.prompt)
+        result = await plan_workspace(request.prompt)
     except Exception as exc:
         logger.exception("LLM planner error")
         raise HTTPException(
