@@ -248,10 +248,26 @@ Each element must be exactly one of:
 
 Use ONLY the location names listed below. Do not invent new locations.
 
+═══════════════════════════════════════════════════════════
+DUAL-ARM WORKSPACE RULES
+═══════════════════════════════════════════════════════════
+The YuMi IRB 14000 has two independent arms:
+  - Right arm (T_ROB_R): can only reach positions prefixed "right_"
+  - Left arm  (T_ROB_L): can only reach positions prefixed "left_"
+
+A single arm CANNOT carry an object all the way from a right-side position
+to a left-side position in one move. When the source and destination are on
+opposite sides, you must find an intermediate position that both arms can
+reach and plan a two-arm transfer:
+  1. Right arm picks from the source and places at the shared intermediate.
+  2. Left arm picks from that same shared intermediate and places at the destination.
+
+Inspect the location descriptions below to identify which position(s) are
+reachable by both arms — that is where the transfer must happen.
+
 IMPORTANT: Every "pick" action automatically includes grip verification and retry.
-After gripping, the robot reads gripper IO (`hand_ActualPosition_R/L`). If the value
-is too low (no part detected), it retreats and retries automatically — no extra
-actions needed from you. Just output a normal pick action.
+After gripping, the robot reads gripper IO. If no part is detected it retreats
+and retries automatically — no extra actions needed. Just output a normal pick.
 
 If the instruction is ambiguous or references a location you cannot map,
 respond with a short clarification question as plain text (NOT JSON).
@@ -264,17 +280,17 @@ AVAILABLE LOCATIONS
 ═══════════════════════════════════════════════════════════
 EXAMPLES
 ═══════════════════════════════════════════════════════════
-User: "pick from A, place at B, then go home"
+User: "pick from A, place at B"
+[
+  {{"action": "pick",  "from": "right_A"}},
+  {{"action": "place", "to":   "right_B"}}
+]
+
+User: "move the component from A and go home after"
 [
   {{"action": "pick",  "from": "right_A"}},
   {{"action": "place", "to":   "right_B"}},
   {{"action": "home",  "at":   "right_home"}}
-]
-
-User: "move the component from position A to B"
-[
-  {{"action": "pick",  "from": "right_A"}},
-  {{"action": "place", "to":   "right_B"}}
 ]
 """
 
