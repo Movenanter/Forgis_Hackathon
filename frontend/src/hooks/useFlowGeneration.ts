@@ -345,6 +345,9 @@ function toBackendFlowSchema(flow: Flow, overrideId?: string, overrideName?: str
       skill: canonicalizeSkillName(s.skill),
       executor: (s.executor as "robot" | "io_robot" | "io_machine") ?? "robot",
       params: sanitizeParams(s.params ?? {}),
+      store_result: s.store_result ?? null,
+      error_handling: s.error_handling ?? undefined,
+      timeout_ms: s.timeout_ms ?? undefined,
     })),
   }));
 
@@ -899,6 +902,16 @@ export function useFlowGeneration() {
     [savedItems, temporaryItems],
   );
 
+  const addMessage = useCallback((content: string) => {
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content,
+      timestamp: Date.now(),
+    };
+    setMessages((prev) => [...prev, msg]);
+  }, []);
+
   const executionFlowId =
     selectedFlowSource === "temporary" && selectedFlowId
       ? temporaryFlows[selectedFlowId]?.baseFlowId ?? selectedFlowId
@@ -932,5 +945,6 @@ export function useFlowGeneration() {
     saveCurrentFlow,
     deleteSavedFlow: deleteSavedFlowById,
     executionFlowId,
+    addMessage,
   };
 }

@@ -102,8 +102,8 @@ export function CoderSidebar({
           </form>
 
           {/* Messages */}
-          <div className="min-h-0 overflow-y-auto pb-2">
-            <div className="flex flex-col gap-2">
+          <div className="min-h-0 overflow-y-auto overscroll-contain pb-2 pr-1">
+            <div className="flex min-h-full flex-col gap-2">
             {/* Welcome message always shown first */}
               <div
                 className="self-start text-foreground max-w-[90%] px-3 py-2 rounded-lg rounded-bl-sm forgis-text-body leading-snug font-forgis-body"

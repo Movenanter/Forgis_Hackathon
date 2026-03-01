@@ -76,6 +76,9 @@ class FlowStep(BaseModel):
     skill: str
     executor: str
     params: Optional[dict[str, Any]] = None
+    store_result: Optional[str] = None
+    error_handling: Optional[dict[str, Any]] = None
+    timeout_ms: Optional[int] = None
 
 
 class FlowNode(BaseModel):
@@ -186,6 +189,9 @@ def convert_backend_to_frontend(flow: FlowSchema) -> FlowGenerateResponse:
                 skill=step.skill,
                 executor=step.executor,
                 params=step.params,
+                store_result=step.store_result,
+                error_handling=step.error_handling.model_dump() if step.error_handling else None,
+                timeout_ms=step.timeout_ms,
             )
             for step in state.steps
         ]
@@ -294,6 +300,9 @@ def convert_frontend_to_backend(
                 skill=step.skill,
                 executor=step.executor,
                 params=step.params or {},
+                store_result=step.store_result,
+                error_handling=step.error_handling or None,
+                timeout_ms=step.timeout_ms if step.timeout_ms is not None else 30000,
             )
             for step in (node.steps or [])
         ]

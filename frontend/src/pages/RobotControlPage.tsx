@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TopBar } from "@/components/layout/Topbar";
 import { CoderSidebar } from "@/components/chat/CoderSidebar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
@@ -14,7 +14,7 @@ import {
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb";
 import { useFlowGeneration } from "@/hooks/useFlowGeneration";
-import { useFlowExecution } from "@/hooks/useFlowExecution";
+import { useFlowExecution, type StepEvent } from "@/hooks/useFlowExecution";
 import { useSkills } from "@/hooks/useSkills";
 import { canonicalizeSkillName, collectDefaultParams } from "@/services/skillSchemaService";
 import type { SelectedStep } from "@/types";
@@ -48,6 +48,7 @@ export function RobotControlPage() {
     saveCurrentFlow,
     deleteSavedFlow,
     executionFlowId,
+    addMessage,
   } = useFlowGeneration();
   const [isChatOpen, setIsChatOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
@@ -55,6 +56,21 @@ export function RobotControlPage() {
     if (saved === null) return true;
     return saved === "1";
   });
+
+  const handleStepEvent = useCallback(
+    (event: StepEvent) => {
+      if (event.skill !== "read_io_signal") return;
+
+      const successValue = event.result?.value;
+      const failureValueMatch = typeof event.error === "string"
+        ? event.error.match(/=\s*(-?\d+(?:\.\d+)?)/)
+        : null;
+      const failureValue = failureValueMatch ? failureValueMatch[1] : undefined;
+      const value = successValue ?? failureValue ?? "?";
+      addMessage(`Gripped item, value: ${value}`);
+    },
+    [addMessage],
+  );
 
   const {
     flowStatus,
@@ -65,7 +81,7 @@ export function RobotControlPage() {
     resumeFlow,
     finishFlow,
     resetFlow,
-  } = useFlowExecution(flow, executionFlowId);
+  } = useFlowExecution(flow, executionFlowId, handleStepEvent);
   const { skills, skillsByName, skillsError, refreshSkills } = useSkills();
 
   const [selectedStep, setSelectedStep] = useState<SelectedStep | null>(null);

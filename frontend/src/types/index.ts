@@ -7,6 +7,14 @@ export interface FlowStep {
   skill: string;
   executor: string;
   params?: Record<string, unknown>;
+  store_result?: string | null;
+  error_handling?: {
+    strategy: "stop" | "retry" | "skip" | "fallback";
+    max_retries: number;
+    retry_delay_ms: number;
+    fallback_skill?: string | null;
+  };
+  timeout_ms?: number;
 }
 
 export interface FlowNode {

@@ -16,9 +16,18 @@ import type {
   StepExecState,
 } from "@/types";
 
+export interface StepEvent {
+  stepId: string;
+  skill: string;
+  status: "success" | "failure";
+  result?: Record<string, unknown>;
+  error?: string;
+}
+
 export function useFlowExecution(
   flow: Flow | null,
   executionFlowId?: string,
+  onStepEvent?: (event: StepEvent) => void,
 ) {
   const [flowStatus, setFlowStatus] = useState<FlowExecStatus>("idle");
   const [nodeStates, setNodeStates] = useState<Record<string, NodeExecState>>({});
@@ -26,6 +35,9 @@ export function useFlowExecution(
 
   const socketRef = useRef<{ close: () => void } | null>(null);
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => {});
+  const onStepEventRef = useRef(onStepEvent);
+  onStepEventRef.current = onStepEvent;
+  const stepSkillByIdRef = useRef<Record<string, string>>({});
 
   // ── WebSocket Event Handling ────────────────────────────────
 
@@ -97,6 +109,7 @@ export function useFlowExecution(
 
         case "step_started": {
           if (!flow) break;
+          stepSkillByIdRef.current[msg.step_id] = msg.skill;
           const stateId = findStateForStep(flow, msg.step_id);
           if (stateId) {
             setNodeStates((prev) => {
@@ -138,6 +151,12 @@ export function useFlowExecution(
               };
             });
           }
+          onStepEventRef.current?.({
+            stepId: msg.step_id,
+            skill: stepSkillByIdRef.current[msg.step_id] ?? "unknown",
+            status: "success",
+            result: msg.result,
+          });
           break;
         }
 
@@ -161,6 +180,12 @@ export function useFlowExecution(
               };
             });
           }
+          onStepEventRef.current?.({
+            stepId: msg.step_id,
+            skill: stepSkillByIdRef.current[msg.step_id] ?? "unknown",
+            status: "failure",
+            error: msg.error,
+          });
           break;
         }
 
@@ -168,6 +193,12 @@ export function useFlowExecution(
           break;
 
         case "step_skipped":
+          onStepEventRef.current?.({
+            stepId: msg.step_id,
+            skill: stepSkillByIdRef.current[msg.step_id] ?? "unknown",
+            status: "failure",
+            error: msg.error,
+          });
           break;
 
       }
@@ -200,6 +231,7 @@ export function useFlowExecution(
   useEffect(() => {
     socketRef.current?.close();
     socketRef.current = null;
+    stepSkillByIdRef.current = {};
 
     if (flow) {
       const initial: Record<string, NodeExecState> = {};
@@ -224,6 +256,7 @@ export function useFlowExecution(
 
   const startFlow = useCallback(async () => {
     if (!flow) return;
+    stepSkillByIdRef.current = {};
 
     const initial: Record<string, NodeExecState> = {};
     for (const node of flow.nodes) {
@@ -283,6 +316,7 @@ export function useFlowExecution(
   const resetFlow = useCallback(async () => {
     setFinishing(false);
     disconnectWebSocket();
+    stepSkillByIdRef.current = {};
 
     if (flow) {
       const initial: Record<string, NodeExecState> = {};
