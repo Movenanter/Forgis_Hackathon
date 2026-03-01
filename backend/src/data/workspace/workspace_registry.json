@@ -96,7 +96,7 @@
     },
 
     "left_C": {
-      "description": "Pick position C — left arm (T_ROB_L). CALIBRATE: replace target_joints_deg with real measured values.",
+      "description":  "Center shared platform — left arm approach (T_ROB_L). Located in the middle of the cell; both arms can reach this platform from their own side, making it the only position accessible to both. CALIBRATE: replace target_joints_deg with real measured values.",
       "type": "pick_zone",
       "arm": "T_ROB_L",
       "poses": {
