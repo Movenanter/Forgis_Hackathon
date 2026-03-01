@@ -6,17 +6,20 @@ import type { ChatMessage } from "@/types";
 import { CHAT_TEXTAREA_MAX_HEIGHT } from "@/constants/chatConfig";
 
 interface CoderSidebarProps {
+  isOpen: boolean;
+  onToggleOpen: () => void;
   messages: ChatMessage[];
   loading: boolean;
   onSend: (message: string) => void;
 }
 
 export function CoderSidebar({
+  isOpen,
+  onToggleOpen,
   messages,
   loading,
   onSend,
 }: CoderSidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -45,10 +48,10 @@ export function CoderSidebar({
     <div
       className={cn(
         "relative flex h-full min-h-0 flex-col border-l transition-[width] duration-250 ease-in-out overflow-hidden",
-        collapsed ? "w-9" : "w-80"
+        isOpen ? "w-80" : "w-9"
       )}
       style={{
-        width: !collapsed ? `${size}px` : undefined,
+        width: isOpen ? `${size}px` : undefined,
         background: "var(--sidebar-bg)",
         borderColor: "var(--sidebar-border)",
       }}
@@ -56,12 +59,12 @@ export function CoderSidebar({
       {/* Toggle */}
       <button
         className="absolute top-2 left-1 z-10 flex items-center justify-center w-7 h-7 rounded bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer border-none"
-        onClick={() => setCollapsed((c) => !c)}
+        onClick={onToggleOpen}
       >
-        {collapsed ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+        {isOpen ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
       </button>
 
-      {!collapsed && (
+      {isOpen && (
         <div className="grid h-full min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden pt-10 px-3 pb-0">
           <h2 className="forgis-text-title font-normal uppercase text-[var(--gunmetal-50)] leading-none font-forgis-digit mb-3">
             Chat
@@ -140,7 +143,7 @@ export function CoderSidebar({
         </div>
       )}
 
-      {!collapsed && (
+      {isOpen && (
         <div
           className="panel-resize-handle panel-resize-handle-horizontal absolute top-0 left-0 h-full z-20"
           onPointerDown={onResizeStart}

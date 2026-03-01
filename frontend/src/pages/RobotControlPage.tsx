@@ -25,6 +25,8 @@ import {
 import { canonicalizeSkillName, collectDefaultParams } from "@/services/skillSchemaService";
 import type { SelectedStep, ServerMessage } from "@/types";
 
+const CHAT_OPEN_STORAGE_KEY = "panel.chat.open";
+
 export function RobotControlPage() {
   const {
     flow,
@@ -59,6 +61,12 @@ export function RobotControlPage() {
   const [latestFrameDataUrl, setLatestFrameDataUrl] = useState<string | null>(null);
   const [latestFrameSize, setLatestFrameSize] = useState<{ width: number; height: number } | null>(null);
   const [lastCaptureId, setLastCaptureId] = useState<string | null>(null);
+  const [isChatOpen, setIsChatOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    const saved = window.localStorage.getItem(CHAT_OPEN_STORAGE_KEY);
+    if (saved === null) return true;
+    return saved === "1";
+  });
 
   const handleServerEvent = useCallback((msg: ServerMessage) => {
     if (msg.type === "camera_frame") {
@@ -145,6 +153,11 @@ export function RobotControlPage() {
   useEffect(() => {
     void refreshCameraState();
   }, [refreshCameraState]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(CHAT_OPEN_STORAGE_KEY, isChatOpen ? "1" : "0");
+  }, [isChatOpen]);
   // Enable with: localStorage.setItem("debugSkillParams","1")
   if (typeof window !== "undefined" && window.localStorage.getItem("debugSkillParams") === "1" && selectedStep) {
     console.log("[selected-step-debug]", {
@@ -314,14 +327,13 @@ export function RobotControlPage() {
           <SkillPalette />
         </div>
 
-        {/* Right sidebar - Coder (hidden while flow is active) */}
-        {flowStatus === "idle" && (
-          <CoderSidebar
-            messages={messages}
-            loading={loading}
-            onSend={sendMessage}
-          />
-        )}
+        <CoderSidebar
+          isOpen={isChatOpen}
+          onToggleOpen={() => setIsChatOpen((prev) => !prev)}
+          messages={messages}
+          loading={loading}
+          onSend={sendMessage}
+        />
       </div>
     </div>
   );
