@@ -80,6 +80,86 @@ User types:  "pick the component from position A and place it at B"
 
 ---
 
+## Hackathon Demo
+
+One prompt. Two arms. Automatic handover. Self-healing grip.
+
+### The Prompt
+
+```text
+"move the object from A to D"
+```
+
+That is the entire input. No mention of the handover position, no mention of which arm to use, no retry logic.
+
+### What Happens
+
+```text
+Cell layout (top view):
+
+  [ A ]          [ B / C ]          [ D ]
+  right arm       shared             left arm
+  only            platform           only
+  (T_ROB_R)      (reachable          (T_ROB_L)
+                  by both)
+```
+
+#### Step 1 — LLM reasons about the layout
+
+The system prompt tells the LLM the workspace rule: a single arm cannot span from a right-side position to a left-side position. The location descriptions say position B/C is "the only position accessible to both arms". The LLM reads this and — without being told — plans a two-arm transfer through the shared platform:
+
+```json
+[
+  {"action": "pick",  "from": "right_A"},
+  {"action": "place", "to":   "right_B"},
+  {"action": "pick",  "from": "left_C"},
+  {"action": "place", "to":   "left_D"}
+]
+```
+
+Right arm: A → B (hand off).  Left arm: C → D (receive and deliver).
+
+#### Step 2 — Self-healing grip at A
+
+After the right arm grips at A, the system reads the gripper IO signal (`hand_ActualPosition`) to verify something was actually picked up. If the gripper position indicates it closed fully (nothing in the jaws), the arm automatically retreats and retries — no extra prompt, no human intervention. Once the signal confirms a successful grip, the transfer continues.
+
+```text
+pick(right_A)
+  ├── approach
+  ├── open gripper
+  ├── interact (grasp)
+  ├── read IO → position >= threshold?
+  │     yes → continue
+  │     no  → retreat → retry from approach  ←── self-healing loop
+  └── retreat with object
+```
+
+#### Step 3 — Handover at B/C
+
+Right arm places the object at the center platform (right_B) and retreats to home — clearing the workspace so the left arm can safely approach. Left arm then picks from left_C (same physical platform, approached from the other side) and places at D.
+
+#### Step 4 — UI shows the high-level plan
+
+The chat displays only the symbolic action plan, not the resolved joint angles:
+
+```text
+Pick from right_A → Place at right_B → Pick from left_C → Place at left_D
+```
+
+The full FlowSchema with every joint angle, gripper command, and retry state is generated and sent to the robot behind the scenes.
+
+### What This Demonstrates
+
+| Capability | How it is shown |
+| --- | --- |
+| Natural language to robot motion | Single sentence drives the full sequence |
+| LLM spatial reasoning | Implicit handover deduced from location descriptions |
+| Dual-arm coordination | Right arm and left arm collaborate without hard-coded rules |
+| Self-healing / resilience | Grip verification + automatic retry at pick position |
+| Clean separation of concerns | LLM never touches joint angles; registry is the only calibration file |
+
+---
+
 ## Workspace Registry
 
 The registry is the single source of truth for where things are in the robot cell.
