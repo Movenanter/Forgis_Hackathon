@@ -35,8 +35,6 @@ export function RobotControlPage() {
     deleteNode,
     duplicateNode,
     renameNode,
-    setActiveStartNodeId,
-    setActiveEndNodeId,
     addEdgeToFlow,
     removeEdgeFromFlow,
     validateForExecutionOrSave,
@@ -60,9 +58,6 @@ export function RobotControlPage() {
       skillsByName[selectedStep.step.skill] ??
       skills.find((entry) => entry.name.trim().toLowerCase() === selectedStep.step.skill.trim().toLowerCase())
     : undefined;
-  const startNodes = flow?.nodes.filter((node) => node.type === "start").map((node) => ({ id: node.id, label: node.label })) ?? [];
-  const endNodes = flow?.nodes.filter((node) => node.type === "end").map((node) => ({ id: node.id, label: node.label })) ?? [];
-
   // Enable with: localStorage.setItem("debugSkillParams","1")
   if (typeof window !== "undefined" && window.localStorage.getItem("debugSkillParams") === "1" && selectedStep) {
     console.log("[selected-step-debug]", {
@@ -177,12 +172,6 @@ export function RobotControlPage() {
               if (!window.confirm(`Delete saved flow \"${flowId}\"?`)) return;
               void deleteSavedFlow(flowId);
             }}
-            startNodes={startNodes}
-            endNodes={endNodes}
-            activeStartNodeId={flow?.activeStartNodeId}
-            activeEndNodeId={flow?.activeEndNodeId}
-            onSelectActiveStart={setActiveStartNodeId}
-            onSelectActiveEnd={setActiveEndNodeId}
           />
           <div className="flex-1 min-h-0 min-w-0 p-5 pb-0">
             <FlowCanvas

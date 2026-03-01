@@ -102,7 +102,7 @@ export function FlowCanvas({
             label: "Welcome",
             nodeType: "default",
             nodeId: "welcome",
-            message: "Generate a flow to get started.",
+            message: "Start by dragging skills here, or use chat to generate a flow.",
             execState: undefined,
             flowStatus: "idle" as const,
           },

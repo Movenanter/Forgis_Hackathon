@@ -32,8 +32,6 @@ export interface Flow {
   manualLayout?: boolean;
   nodes: FlowNode[];
   edges: FlowEdge[];
-  activeStartNodeId?: string;
-  activeEndNodeId?: string;
 }
 
 export type FlowSource = "template" | "temporary" | "saved";
