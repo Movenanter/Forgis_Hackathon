@@ -505,6 +505,21 @@ class RobotExecutor(Executor):
             return False, {"error": "Failed to read gripper position", "position": None}
         return True, {"position": position, "task_name": task_name}
 
+    async def read_signal_value(self, signal_name: str) -> tuple[bool, dict]:
+        """Read a named IO signal from the controller.
+
+        Returns:
+            (True, {"signal": <name>, "value": <float>}) on success
+            (False, {"error": <str>})                     on failure
+        """
+        method = getattr(self._robot, "read_signal_value", None)
+        if not callable(method):
+            return False, {"error": "Robot node does not support read_signal_value"}
+        value = method(signal_name)
+        if value is None:
+            return False, {"error": f"Failed to read signal '{signal_name}'"}
+        return True, {"signal": signal_name, "value": value}
+
     def get_joint_positions_deg(self) -> Optional[list[float]]:
         """Get current joint positions in degrees."""
         return self._robot.get_joint_positions_deg()

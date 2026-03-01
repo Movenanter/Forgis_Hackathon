@@ -38,16 +38,29 @@ def _step(step_id: str, skill: str, params: dict, timeout_ms: int = 30000) -> di
     }
 
 
+_ARM_GRIP_SIGNAL = {
+    "T_ROB_R": "hand_ActualPosition_R",
+    "T_ROB_L": "hand_ActualPosition_L",
+}
+
+GRIP_MIN_VALUE = 10.0
+
+
 def pick(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> list[dict]:
     """
-    Expand a pick action into concrete skill steps (no grip verification).
+    Expand a pick action into concrete skill steps with grip verification.
 
     Template:
-        1. move_joint      → approach pose (safe position above target)
-        2. gripper_move_to → open gripper
-        3. move_joint      → interact pose (grasp point)
-        4. gripper_grip_in → close gripper on component
-        5. move_joint      → retreat pose (move away safely)
+        1. move_joint       → approach pose (safe position above target)
+        2. gripper_move_to  → open gripper
+        3. move_joint       → interact pose (grasp point)
+        4. gripper_grip_in  → close gripper on component
+        5. read_io_signal   → check hand_ActualPosition >= 10 (grip verify)
+        6. move_joint       → retreat pose (move away safely)
+
+    The grip check (step 5) reads the analog signal for the gripper jaw
+    position. If the value is below GRIP_MIN_VALUE the step fails,
+    indicating nothing was gripped.
 
     Args:
         location: Registry location name, e.g. "right_A"
@@ -56,12 +69,14 @@ def pick(location: str, registry: WorkspaceRegistry, *, prefix: str = "") -> lis
     """
     arm = registry.get_location(location)["arm"]
     p = prefix or f"pick_{location}"
+    grip_signal = _ARM_GRIP_SIGNAL.get(arm, "hand_ActualPosition_R")
 
     return [
         _step(f"{p}_approach", "move_joint",      registry.resolve_pose(location, "approach"), timeout_ms=60000),
         _step(f"{p}_open",     "gripper_move_to", {"position": registry.get_gripper_open_position(), "task_name": arm}, timeout_ms=15000),
         _step(f"{p}_interact", "move_joint",      registry.resolve_pose(location, "interact"),  timeout_ms=60000),
         _step(f"{p}_grip",     "gripper_grip_in", {"hold_force": registry.get_gripper_hold_force(), "task_name": arm}, timeout_ms=15000),
+        _step(f"{p}_check",    "read_io_signal",  {"signal_name": grip_signal, "min_value": GRIP_MIN_VALUE}, timeout_ms=10000),
         _step(f"{p}_retreat",  "move_joint",      registry.resolve_pose(location, "retreat"),   timeout_ms=60000),
     ]
 

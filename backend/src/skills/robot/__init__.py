@@ -10,6 +10,7 @@ from .gripper_move_to import GripperMoveToSkill
 from .gripper_grip_in import GripperGripInSkill
 from .gripper_grip_out import GripperGripOutSkill
 from .gripper_read_position import GripperReadPositionSkill
+from .read_io_signal import ReadIOSignalSkill
 
 __all__ = [
     "MoveJointSkill",
@@ -22,4 +23,5 @@ __all__ = [
     "GripperGripInSkill",
     "GripperGripOutSkill",
     "GripperReadPositionSkill",
+    "ReadIOSignalSkill",
 ]

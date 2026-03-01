@@ -227,6 +227,25 @@ class ABBNode(Node):
             return False
         return None
 
+    def read_signal_value(self, signal_name: str) -> Optional[float]:
+        """Read any named IO signal and return its numeric value.
+
+        Works for both analog (e.g. hand_ActualPosition_R) and digital signals.
+        """
+        try:
+            with self._rws_lock:
+                with self._open_rws() as rws:
+                    raw = rws.ios_get_signal_value(signal_name)
+            if raw is None:
+                return None
+            return float(raw)
+        except (ValueError, TypeError):
+            self.get_logger().warning(f"Signal {signal_name} returned non-numeric value: {raw}")
+            return None
+        except Exception as exc:
+            self.get_logger().warning(f"Unable to read signal {signal_name}: {exc}")
+            return None
+
     def _read_signal_as_bool(self, signal_name: str) -> Optional[bool]:
         try:
             with self._rws_lock:
